@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -10,7 +10,7 @@ from app.enums import JOB_STATUS_DEFAULT
 def _now() -> datetime:
     # 네이티브 UTC. DateTime 컬럼이 tz-aware 값을 받으면 SQLite 가 tz 정보를
     # 버려서 저장/조회가 어긋나므로, 처음부터 tzinfo 를 떼고 UTC 기준으로 저장한다.
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class JobPosting(Base):

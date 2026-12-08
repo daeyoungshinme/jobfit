@@ -28,6 +28,10 @@ FEATURE_TAILOR_SHORT = "맞춤 편집"
 FEATURE_COACH = "맞춤 이력서 코칭"
 FEATURE_COACH_SHORT = "코칭"
 
+# 스캔(이미지) PDF 이력서 OCR — 쪽수 상한(한 쪽에 수 초)과 렌더링 해상도.
+RESUME_OCR_MAX_PAGES = 10
+RESUME_OCR_DPI = 300
+
 FLASH_MESSAGES = {
     "job_created": ("채용공고가 등록되었습니다.", "success"),
     "job_updated": ("채용공고가 수정되었습니다.", "success"),
@@ -40,6 +44,15 @@ FLASH_MESSAGES = {
     "job_interview_deleted": ("면접 일정을 삭제했습니다.", "success"),
     "job_interview_not_found": ("삭제할 면접 일정을 찾지 못했습니다.", "error"),
     "resume_uploaded": ("이력서가 업로드되었습니다.", "success"),
+    "resume_uploaded_ocr": (
+        "스캔된 PDF라 OCR로 글자를 읽었습니다. 잘못 읽힌 글자가 있을 수 있으니 '이력서 수정'에서 확인하세요.",
+        "success",
+    ),
+    "resume_uploaded_ocr_partial": (
+        f"스캔된 PDF를 OCR로 읽었지만 일부 페이지는 읽지 못했습니다(OCR은 최대 {RESUME_OCR_MAX_PAGES}쪽). "
+        "'이력서 수정'에서 빠진 내용을 보충하세요.",
+        "error",
+    ),
     "resume_created": ("이력서가 등록되었습니다.", "success"),
     "resume_deleted": ("이력서가 삭제되었습니다.", "success"),
     "resume_updated": ("이력서가 수정되었습니다.", "success"),
@@ -57,7 +70,10 @@ MATCH_PREFERRED_WEIGHT = 0.3
 # sanity bound against an accidental huge file, not a hardened limit.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_UPLOAD_MESSAGE = "파일이 너무 큽니다 (최대 10MB)."
-UPLOAD_NO_TEXT_MESSAGE = "파일에서 텍스트를 추출하지 못했습니다. 이미지로만 된 파일이면 OCR 기능을 이용해주세요."
+UPLOAD_NO_TEXT_MESSAGE = (
+    "파일에서 텍스트를 추출하지 못했습니다. 스캔 PDF라면 이미지가 흐리거나 글자가 너무 작을 수 있습니다 — "
+    "'직접 입력' 탭에 내용을 붙여넣어 주세요."
+)
 
 # 붙여넣기/OCR 원문의 방어적 상한. 정규식 파서(job_parser)가 병리적 입력에서
 # backtracking 하지 않도록 파싱 진입부에서 이 길이로 잘라낸다. 실제 채용공고

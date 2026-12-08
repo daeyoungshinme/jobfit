@@ -21,6 +21,7 @@
 
 - **사용법**: "이미지에서 텍스트 추출" 버튼으로 파일을 선택하거나, 캡처한 이미지를 클립보드에 복사한 뒤 원문 입력란에 `Ctrl+V`로 바로 붙여넣으면 됩니다.
 - **사전 설치 필요**: OCR 엔진으로 [Tesseract-OCR](https://github.com/UB-Mannheim/tesseract/wiki)을 사용합니다. Windows용 설치 프로그램을 내려받아 설치할 때 "Additional language data"에서 **Korean**을 반드시 함께 선택하세요. 설치 후 `pip install -r requirements.txt`로 `pytesseract`가 함께 설치됩니다. Tesseract 설치 시 PATH 등록 옵션을 껐다면 기본 설치 경로(`C:\Program Files\Tesseract-OCR\tesseract.exe`)를 자동으로 찾아 사용합니다.
+- **스캔 PDF 이력서**: 이력서 PDF가 글자 없이 이미지로만 되어 있으면(스캔본), 업로드할 때 그 페이지들을 같은 Tesseract로 자동 OCR 합니다(최대 10쪽, 한 쪽에 몇 초). 오인식이 있을 수 있으니 업로드 후 '이력서 수정'에서 확인하세요. Tesseract가 없으면 설치 안내가 표시됩니다.
 
 ## 설치 및 실행
 

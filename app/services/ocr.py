@@ -34,12 +34,19 @@ def extract_text_from_image(content: bytes) -> str:
     (missing Tesseract install, missing Korean language pack, or a file
     that isn't a readable image) so the router can surface it as-is.
     """
-    _ensure_tesseract_configured()
     try:
         image = Image.open(io.BytesIO(content))
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise RuntimeError("이미지 파일을 읽을 수 없습니다. 스크린샷/사진 파일인지 확인해주세요.") from exc
+    return ocr_image(image)
 
+
+def ocr_image(image: Image.Image) -> str:
+    """이미 열린 이미지(스캔 PDF 페이지 렌더링 등)에서 텍스트를 읽는다.
+
+    실패 시 `extract_text_from_image` 와 같은 한국어 `RuntimeError` 를 던진다.
+    """
+    _ensure_tesseract_configured()
     try:
         return pytesseract.image_to_string(image, lang="kor+eng")
     except pytesseract.TesseractNotFoundError as exc:

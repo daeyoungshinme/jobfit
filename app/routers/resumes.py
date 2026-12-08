@@ -24,7 +24,7 @@ from app.services.dates import to_local_date
 from app.services.job_parser import guess_position_code
 from app.services.profile_exporter import guess_total_years
 from app.services.resume_editor import apply_resume_content, new_resume
-from app.services.resume_parser import extract_text_from_upload
+from app.services.resume_parser import extract_upload
 from app.services.resume_reviewer import review_resume
 from app.services.resume_sections import detect_sections
 from app.services.validation import require_fields
@@ -57,11 +57,13 @@ async def upload_resume(
     errors = require_fields({"label": label}, LABEL_REQUIRED_MESSAGE)
     content = await file.read()
     raw_text = ""
+    extracted = None
     if len(content) > MAX_UPLOAD_BYTES:
         errors["file"] = MAX_UPLOAD_MESSAGE
     elif not errors:
         try:
-            raw_text = extract_text_from_upload(file.filename, content)
+            extracted = extract_upload(file.filename, content)
+            raw_text = extracted.text
         except ValueError as exc:
             errors["file"] = str(exc)
         else:
@@ -85,7 +87,10 @@ async def upload_resume(
     db.add(resume)
     db.commit()
     db.refresh(resume)
-    return RedirectResponse(url=f"/resumes/{resume.id}?msg=resume_uploaded", status_code=303)
+    msg = "resume_uploaded"
+    if extracted.ocr_pages:
+        msg = "resume_uploaded_ocr_partial" if extracted.unread_pages else "resume_uploaded_ocr"
+    return RedirectResponse(url=f"/resumes/{resume.id}?msg={msg}", status_code=303)
 
 
 @router.post("/form")

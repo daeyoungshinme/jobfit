@@ -27,7 +27,7 @@
 <nav class="section-nav" aria-label="이 페이지 구역">
   <a href="#posting">공고 내용</a>
   <a href="#tracking">내 지원 관리</a>
-  {% if resumes %}<a href="#analyze">이력서로 분석</a>{% endif %}
+  <a href="#analyze">이력서로 분석</a>
 </nav>
 
 {# ---- 공고 내용 ------------------------------------------------------------- #}
@@ -121,7 +121,7 @@
 
   <div class="card">
     <h3>지원 이력</h3>
-    {{ timeline(timeline_entries) }}
+    {{ timeline(timeline_entries, delete_base="/jobs/" ~ job.id ~ "/events/") }}
     <form method="post" action="/jobs/{{ job.id }}/interview" class="row row-spaced form-card">
       <label for="iv-date">면접 일정 추가
         <input type="date" name="event_at" id="iv-date" required>
@@ -147,7 +147,18 @@
       {{ pick_target("/analysis/tailor", "job_id", job.id, "resume_id", FEATURE_TAILOR_SHORT ~ " 할 이력서", resumes, SELECT_RESUME_PLACEHOLDER, "label") }}
       <span class="hint">{{ FEATURE_TAILOR }} — 이 공고에 맞춰 이력서를 편집하고 매칭을 다시 계산.</span>
     </div>
+    <div class="action-cluster-item">
+      {{ pick_target("/analysis/interview", "job_id", job.id, "resume_id", "면접 질문 볼 이력서", resumes, SELECT_RESUME_PLACEHOLDER, "label") }}
+      <span class="hint">이 공고와 이력서를 바탕으로 면접 예상 질문과 준비할 주제를 정리.</span>
+    </div>
   </div>
+  <p class="hint">다른 공고와 비교하려면 <a href="/analysis/dashboard">매칭 대시보드</a>에서 이력서를 고르세요.</p>
+</section>
+{% else %}
+<section id="analyze" aria-labelledby="analyze-h">
+  <h2 id="analyze-h">이 공고로 이력서 분석하기</h2>
+  <p class="empty-state">이력서를 등록하면 이 공고와의 매칭 점수·보완 코칭·맞춤 편집·면접 예상 질문을 볼 수 있습니다.
+    <a href="/resumes/new">이력서 등록하기</a></p>
 </section>
 {% endif %}
 

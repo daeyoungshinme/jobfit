@@ -1,7 +1,7 @@
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.constants import (
@@ -9,6 +9,7 @@ from app.constants import (
     MAX_NOTE_CHARS,
     MAX_RAW_TEXT_CHARS,
     MAX_RAW_TEXT_MESSAGE,
+    MAX_SEARCH_CHARS,
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MESSAGE,
 )
@@ -32,6 +33,7 @@ from app.services.job_editor import (
     suggest_apply_channel,
     validate_job_content,
 )
+from app.services.job_listing import SORT_CHOICES, normalize_sort, sort_jobs
 from app.services.job_parser import guess_posting_fields, guess_source_site, normalize_newlines, parse_job_posting
 from app.services.ocr import extract_text_from_image
 from app.templates import templates
@@ -173,10 +175,14 @@ def list_jobs(
     status: list[str] = Query([]),
     employment_type: list[str] = Query([]),
     remote_policy: list[str] = Query([]),
+    q: str = "",
+    sort: str = "",
     page: int = Query(1, ge=1),
     db: Session = Depends(get_db),
 ):
-    # 단순 동등 필터는 SQL 로. skill(JSON 배열)·region(주소 부분매칭)은 SQLite JSON
+    q = q.strip()[:MAX_SEARCH_CHARS]
+    sort = normalize_sort(sort)
+    # 단순 동등 필터·검색어는 SQL 로. skill(JSON 배열)·region(주소 부분매칭)은 SQLite JSON
     # 이식성 문제로 파이썬에서 거른다.
     query = select(JobPosting).order_by(JobPosting.created_at.desc())
     if position:
@@ -189,6 +195,12 @@ def list_jobs(
         query = query.where(JobPosting.employment_type.in_(employment_type))
     if remote_policy:
         query = query.where(JobPosting.remote_policy.in_(remote_policy))
+    if q:
+        # autoescape: 검색어의 %, _ 를 LIKE 와일드카드가 아닌 글자로.
+        query = query.where(or_(
+            JobPosting.title.icontains(q, autoescape=True),
+            JobPosting.company.icontains(q, autoescape=True),
+        ))
     jobs = list(db.scalars(query))
 
     if skill:
@@ -198,6 +210,7 @@ def list_jobs(
         ]
     if region:
         jobs = [j for j in jobs if any(r in (j.address or "") for r in region)]
+    jobs = sort_jobs(jobs, sort, today=today_local())
 
     total = len(jobs)
     page_count = max(1, -(-total // _JOBS_PER_PAGE))  # ceil
@@ -205,9 +218,10 @@ def list_jobs(
     start = (page - 1) * _JOBS_PER_PAGE
     page_jobs = jobs[start:start + _JOBS_PER_PAGE]
 
+    # 필터 목록용 — 스킬 컬럼만 읽는다.
     all_skills = sorted({
-        s for j in db.scalars(select(JobPosting))
-        for s in (j.required_skills or []) + (j.preferred_skills or [])
+        s for required, preferred in db.execute(select(JobPosting.required_skills, JobPosting.preferred_skills))
+        for s in (required or []) + (preferred or [])
     })
 
     return templates.TemplateResponse(
@@ -228,9 +242,12 @@ def list_jobs(
                 "employment_type": employment_type,
                 "remote_policy": remote_policy,
             },
+            "q": q,
+            "sort": sort,
+            "SORT_CHOICES": SORT_CHOICES,
             "active_filter_count": (
                 len(position) + len(skill) + len(experience_level) + len(region)
-                + len(status) + len(employment_type) + len(remote_policy)
+                + len(status) + len(employment_type) + len(remote_policy) + (1 if q else 0)
             ),
         },
     )
@@ -351,6 +368,17 @@ def add_job_interview(
     application_log.add_interview_event(db, job_id, event_at, detail.strip())
     db.commit()
     return RedirectResponse(url=f"/jobs/{job_id}?msg=job_interview_added", status_code=303)
+
+
+@router.post("/{job_id}/events/{event_id}/delete")
+def delete_job_interview(job_id: int, event_id: int, db: Session = Depends(get_db)):
+    job, redirect = load_job(db, job_id)
+    if redirect:
+        return redirect
+    if not application_log.delete_interview_event(db, job_id, event_id):
+        return RedirectResponse(url=f"/jobs/{job_id}?msg=job_interview_not_found#tracking", status_code=303)
+    db.commit()
+    return RedirectResponse(url=f"/jobs/{job_id}?msg=job_interview_deleted#tracking", status_code=303)
 
 
 @router.post("/{job_id}/delete")

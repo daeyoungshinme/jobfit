@@ -9,8 +9,10 @@ from app.models import JobPosting, Resume
 from app.routers._common import ResumeContentForm, list_all, load_resume_and_job, market_skill_weights
 from app.services import application_log
 from app.services.activity_report import build_activity_report
+from app.services.dates import today_local
 from app.services.interview_prep import build_interview_prep
 from app.services.job_fit_coach import build_coaching
+from app.services.job_listing import is_closed_job
 from app.services.matcher import MatchConfig, rank_matches, skill_ranking
 from app.services.profile_exporter import build_platform_profiles
 from app.services.resume_editor import apply_resume_content, validate_resume_content
@@ -26,6 +28,7 @@ def dashboard(
     resume_id: int = 0,
     position: str = "",
     axes: int = 0,
+    include_closed: int = 0,
     db: Session = Depends(get_db),
 ):
     resumes = list_all(db, Resume)
@@ -33,7 +36,12 @@ def dashboard(
     if position:
         query = query.where(JobPosting.position == position)
     jobs = list(db.scalars(query))
+    # 스킬 수요 랭킹은 시장 데이터라 종결 여부와 무관하게 전체 공고로 센다.
     ranking = skill_ranking(jobs)
+    # 매칭 표에서는 결과가 났거나(불합격) 지원 전 마감이 지난 공고를 기본으로 숨긴다.
+    today = today_local()
+    closed_count = sum(1 for job in jobs if is_closed_job(job, today=today))
+    match_jobs = jobs if include_closed else [job for job in jobs if not is_closed_job(job, today=today)]
 
     matches = []
     selected_resume = None
@@ -45,7 +53,7 @@ def dashboard(
             # 축을 최종 점수에 섞는다 (기본값은 투명 노출만).
             config = MatchConfig(axes_weight=0.25) if axes else MatchConfig()
             matches = rank_matches(
-                selected_resume.extracted_skills or [], jobs,
+                selected_resume.extracted_skills or [], match_jobs,
                 config=config,
                 skill_weights=market_skill_weights(db),
                 resume=selected_resume,
@@ -59,6 +67,8 @@ def dashboard(
             "selected_resume": selected_resume,
             "selected_position": position,
             "axes_on": bool(axes),
+            "include_closed": bool(include_closed),
+            "closed_count": closed_count,
             "matches": matches,
             "ranking": ranking,
             "job_count": len(jobs),

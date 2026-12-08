@@ -23,8 +23,16 @@
       {% endfor %}
     </select>
   </label>
+  <label class="checkbox-label">
+    <input type="checkbox" name="include_closed" value="1" data-autosubmit {% if include_closed %}checked{% endif %}>
+    종결된 공고 포함{% if closed_count %} ({{ closed_count }}){% endif %}
+  </label>
   <button type="submit" class="btn-secondary nojs-submit">적용</button>
 </form>
+{# 쿼리스트링 조각 — 축 토글·안내 링크가 현재 필터를 유지하도록. #}
+{% set base_qs = "resume_id=" ~ (selected_resume.id if selected_resume else 0)
+  ~ ("&position=" ~ selected_position if selected_position else "")
+  ~ ("&axes=1" if axes_on else "") %}
 
 {% if ranking %}
 <details class="card">
@@ -45,13 +53,28 @@
 {% elif not selected_resume %}
 <p class="empty-state">위에서 이력서를 선택하세요.</p>
 {% elif not matches %}
-<p class="empty-state">비교할 채용공고가 없습니다. <a href="/jobs/new">채용공고를 등록</a>해 보세요.</p>
+<p class="empty-state">
+  {% if job_count == 0 and selected_position %}
+  {{ enum_label("position", selected_position) }} 직무로 등록된 공고가 없습니다.
+  <a href="?resume_id={{ selected_resume.id }}{{ '&axes=1' if axes_on }}">직무 필터를 '전체'로</a> 바꿔 보세요.
+  {% elif job_count == 0 %}
+  비교할 채용공고가 없습니다. <a href="/jobs/new">채용공고를 등록</a>해 보세요.
+  {% else %}
+  진행 중인 공고가 없습니다 — 공고 {{ closed_count }}개가 불합격이거나 지원 전에 마감됐습니다.
+  <a href="?{{ base_qs }}&include_closed=1">종결된 공고까지 보기</a>
+  {% endif %}
+</p>
 {% else %}
+{% if closed_count and not include_closed %}
+<p class="hint">불합격이거나 지원 전에 마감된 공고 {{ closed_count }}개는 숨겼습니다.
+  <a href="?{{ base_qs }}&include_closed=1">포함해서 보기</a></p>
+{% endif %}
 {% set scored = matches|selectattr("has_skill_data")|list %}
 {% if scored %}
 <p class="hint">{{ scored|length }}개 공고 중 최고 매칭 점수는 <strong>{{ scored[0].score }}점</strong> ({{ scored[0].job_title }}).
   점수는 시장에서 드물게 요구되는 스킬의 미보유에 더 큰 감점을 줍니다.</p>
-{% set qs = "resume_id=" ~ selected_resume.id ~ ("&position=" ~ selected_position if selected_position else "") %}
+{% set qs = "resume_id=" ~ selected_resume.id ~ ("&position=" ~ selected_position if selected_position else "")
+  ~ ("&include_closed=1" if include_closed else "") %}
 <p class="axes-toggle">
   {% if axes_on %}<a href="?{{ qs }}" class="btn-secondary">경력·직무 적합도 빼고 스킬 점수만 보기</a>
   <span class="hint-inline">현재 경력·직무 적합도를 점수에 반영 중</span>

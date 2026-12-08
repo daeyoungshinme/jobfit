@@ -8,9 +8,25 @@
   <a href="/jobs/new" class="btn-primary">+ 새 공고 등록</a>
 </div>
 
+{# 검색·정렬은 접히지 않게 필터 바깥에 두고, form 속성으로 아래 필터 폼과 함께 제출한다. #}
+<div class="card filter-bar search-bar" role="search">
+  <label for="job-q">검색
+    <input type="search" name="q" id="job-q" form="job-filters" value="{{ q }}"
+      placeholder="공고 제목 또는 회사명" maxlength="100">
+  </label>
+  <label for="job-sort">정렬
+    <select name="sort" id="job-sort" form="job-filters" data-autosubmit>
+      {% for code, label in SORT_CHOICES %}
+      <option value="{{ code }}" {% if sort == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit" form="job-filters" class="btn-secondary">검색</button>
+</div>
+
 <details class="filter-details card" open data-collapse-mobile{% if active_filter_count %} data-has-active{% endif %}>
   <summary>필터{% if active_filter_count %} <span class="tag tag-source">{{ active_filter_count }}</span>{% endif %}</summary>
-  <form method="get" action="/jobs" class="filter-bar">
+  <form method="get" action="/jobs" class="filter-bar" id="job-filters">
   {{ filter_group("position", "직무", POSITION_CHOICES, filters.position) }}
   {{ filter_group("experience_level", "경력", EXPERIENCE_LEVEL_CHOICES, filters.experience_level) }}
   {{ filter_group("status", "상태", JOB_STATUS_CHOICES, filters.status) }}
@@ -28,7 +44,7 @@
 {% if not jobs %}
 <p class="empty-state">
   {% if total == 0 and not active_filter_count %}등록된 채용공고가 없습니다. <a href="/jobs/new">지금 등록하기</a>
-  {% else %}조건에 맞는 공고가 없습니다.{% endif %}
+  {% else %}조건에 맞는 공고가 없습니다.{% if q %} 검색어 “{{ q }}”를 바꾸거나{% endif %} <a href="/jobs">필터를 초기화</a>해 보세요.{% endif %}
 </p>
 {% else %}
 <p class="hint">총 {{ total }}건{% if page_count > 1 %} · {{ page }}/{{ page_count }} 페이지{% endif %}</p>

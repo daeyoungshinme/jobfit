@@ -48,6 +48,19 @@ def add_interview_event(db, job_id: int, event_at: str, detail: str) -> Applicat
     return event
 
 
+def delete_interview_event(db, job_id: int, event_id: int) -> bool:
+    """공고의 면접 일정 하나를 지운다. 상태 전이 기록은 이력이라 지우지 않는다.
+    다른 공고의 이벤트 id 로는 지울 수 없다. 호출부가 commit."""
+    result = db.execute(
+        delete(ApplicationEvent).where(
+            ApplicationEvent.id == event_id,
+            ApplicationEvent.job_id == job_id,
+            ApplicationEvent.kind == "interview",
+        )
+    )
+    return result.rowcount > 0
+
+
 def delete_events_for_job(db, job_id: int) -> None:
     """공고 삭제 시 정리 — 무결성 강제가 아니라 뒷정리용."""
     db.execute(delete(ApplicationEvent).where(ApplicationEvent.job_id == job_id))
@@ -59,6 +72,8 @@ class TimelineEntry:
     label: str
     detail: str
     at: str  # 표시용 날짜 문자열 (created_at 날짜 또는 event_at)
+    event_id: int = 0
+    deletable: bool = False  # 면접 일정만 사용자가 지울 수 있다
 
 
 def timeline(events: list[ApplicationEvent]) -> list[TimelineEntry]:
@@ -72,7 +87,10 @@ def timeline(events: list[ApplicationEvent]) -> list[TimelineEntry]:
             to = JOB_STATUS.label_of(event.to_status)
             out.append(TimelineEntry("status", f"{frm} → {to}", "", stamp))
         elif event.kind == "interview":
-            out.append(TimelineEntry("interview", "면접 일정", event.detail, event.event_at or stamp))
+            out.append(TimelineEntry(
+                "interview", "면접 일정", event.detail, event.event_at or stamp,
+                event_id=event.id, deletable=True,
+            ))
         else:
             out.append(TimelineEntry("note", "메모", event.detail, stamp))
     return out

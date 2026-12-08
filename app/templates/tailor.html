@@ -1,7 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ job.title }} 맞춤 이력서 편집 - JobFit{% endblock %}
 {% block content %}
-{% from "_resume_fields.html" import resume_fields, career_meta_fields %}
+{# 부족 스킬 칩: form 이력서는 skills_text 입력란에 추가하는 버튼, file 이력서는 표시만. #}
+{% macro gap_chip(skill, tag_class, related, interactive) -%}
+{% set tag = "button" if interactive else "span" %}
+<{{ tag }}{% if interactive %} type="button"{% endif %} class="tag {{ tag_class }}{% if interactive %} gap-chip{% endif %}{% if related %} tag-related{% endif %}"{% if related %} title="대체·인접 스킬 보유 — 부분 인정"{% endif %}>{% if related %}≈{% else %}+{% endif %} {{ skill }}</{{ tag }}>
+{%- endmacro %}
+{% from "_resume_fields.html" import resume_fields, career_meta_fields, RESUME_FIELD_ANCHORS %}
 {% from "_coaching.html" import score_card, category_gaps %}
 {% from "_forms.html" import error_banner, raw_text_editor %}
 {% from "_breadcrumb.html" import breadcrumb %}
@@ -18,17 +23,22 @@
   <div class="tailor-left">
     <div class="card">
       <h3>공고 요구 스킬</h3>
+      {% set chips_interactive = resume.source_type != "file" %}
+      {% if chips_interactive %}
       <p class="hint">부족한 스킬을 누르면 오른쪽 "보유 기술 스킬" 입력란에 추가됩니다.</p>
+      {% else %}
+      <p class="hint">파일로 등록한 이력서는 오른쪽 원문에 경험이 드러나도록 직접 적어주세요 — 저장하면 스킬을 다시 인식합니다.</p>
+      {% endif %}
       <h4>필수</h4>
       <div class="tags">
         {% for s in coaching.match.matched_required %}<span class="tag tag-preferred">✓ {{ s }}</span>{% endfor %}
-        {% for s in coaching.match.missing_required %}<button type="button" class="tag tag-required gap-chip{% if s in coaching.match.related_required %} tag-related{% endif %}"{% if s in coaching.match.related_required %} title="대체·인접 스킬 보유 — 부분 인정"{% endif %}>{% if s in coaching.match.related_required %}≈{% else %}+{% endif %} {{ s }}</button>{% endfor %}
+        {% for s in coaching.match.missing_required %}{{ gap_chip(s, "tag-required", s in coaching.match.related_required, chips_interactive) }}{% endfor %}
         {% if not coaching.match.matched_required and not coaching.match.missing_required %}<span class="empty-state">{{ EMPTY_REQUIRED_SKILLS }}</span>{% endif %}
       </div>
       <h4>우대</h4>
       <div class="tags">
         {% for s in coaching.match.matched_preferred %}<span class="tag tag-preferred">✓ {{ s }}</span>{% endfor %}
-        {% for s in coaching.match.missing_preferred %}<button type="button" class="tag tag-preferred gap-chip{% if s in coaching.match.related_preferred %} tag-related{% endif %}"{% if s in coaching.match.related_preferred %} title="대체·인접 스킬 보유 — 부분 인정"{% endif %}>{% if s in coaching.match.related_preferred %}≈{% else %}+{% endif %} {{ s }}</button>{% endfor %}
+        {% for s in coaching.match.missing_preferred %}{{ gap_chip(s, "tag-preferred", s in coaching.match.related_preferred, chips_interactive) }}{% endfor %}
         {% if not coaching.match.matched_preferred and not coaching.match.missing_preferred %}<span class="empty-state">{{ EMPTY_PREFERRED_SKILLS }}</span>{% endif %}
       </div>
     </div>
@@ -46,12 +56,12 @@
 
   <div class="tailor-right" id="resume-editor">
     {% set errors = errors or {} %}
-    {{ error_banner(errors) }}
+    {{ error_banner(errors, anchors=RESUME_FIELD_ANCHORS) }}
     <form method="post" action="/analysis/tailor?resume_id={{ resume.id }}&job_id={{ job.id }}">
       {% if resume.source_type == "file" %}
       {{ raw_text_editor(resume, values.raw_text, errors.raw_text, rows=18) }}
       {% else %}
-      {{ resume_fields(values=structured) }}
+      {{ resume_fields(values=structured, errors=errors) }}
       {% endif %}
       {{ career_meta_fields(values.total_years or resume.total_years, values.target_position or resume.target_position) }}
       <button type="submit" class="btn-primary">저장하고 매칭 다시 계산</button>

@@ -5,6 +5,8 @@
 document.addEventListener("DOMContentLoaded", () => {
   initToast();
   initThemeToggle();
+  initNavigationReset();
+  initFilterDetails();
   initTabs();
   initAutoSubmit();
   initConfirmForms();
@@ -28,8 +30,27 @@ const MSG = {
   ocrBatch: (i, n) => `이미지 ${i}/${n} 처리 중...`,
   ocrDoneOne: "텍스트 추출 완료",
   ocrDoneBatch: (n) => `${n}개 이미지 텍스트 추출 완료`,
+  ocrFailed: "텍스트 추출에 실패했습니다.",
+  ocrNoText: "텍스트를 찾지 못했습니다.",
+  ocrBusy: "이미지 텍스트 추출이 진행 중입니다. 끝난 뒤 다시 시도해주세요.",
+  ocrNoFile: "텍스트를 추출할 이미지 파일을 먼저 선택해주세요.",
+  ocrPartial: (n, ok, failed) => `${n}개 중 ${ok}개 완료 (실패: ${failed})`,
+  ocrAllFailed: (failed) => `텍스트 추출에 실패했습니다 (${failed})`,
+  ocrImageName: (i) => `이미지 ${i}`,
+  autoFilled: (n) => `원문에서 ${n}개 항목을 채웠습니다 — 저장 전에 확인하세요.`,
+  detectingSource: "감지 중...",
+  copied: "복사됨 ✓",
+  copiedToast: "클립보드에 복사했습니다.",
+  copyFailed: "복사 실패",
+  copyFailedToast: "복사하지 못했습니다. 텍스트를 직접 선택해 복사해 주세요.",
   requestFailed: "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.",
+  darkMode: "다크 모드",
+  networkError: "서버에 연결하지 못했습니다. JobFit 서버가 실행 중인지 확인해주세요.",
 };
+
+// Toast lifetimes. Errors linger longer so they can be read; any toast can be
+// dismissed early by clicking it.
+const TOAST_MS = { success: 2500, error: 6000, flash: 3000 };
 
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -57,7 +78,8 @@ function showToast(text, kind) {
   el.textContent = text;
   const region = document.getElementById("toast-region");
   (region || document.getElementById("main-content") || document.body).prepend(el);
-  fadeOutAndRemove(el, kind === "error" ? 4000 : 2500);
+  el.addEventListener("click", () => el.remove());
+  fadeOutAndRemove(el, kind === "error" ? TOAST_MS.error : TOAST_MS.success);
 }
 
 function showError(text) {
@@ -82,10 +104,28 @@ function setButtonBusy(btn, busyLabel) {
   };
 }
 
+// FastAPI's `detail` is a (Korean) string for HTTPException but a list of
+// English {loc, msg, ...} objects for request-validation 422s — show only the
+// former; anything else gets the generic message.
+function errorDetail(data) {
+  const detail = data && data.detail;
+  return typeof detail === "string" && detail ? detail : MSG.requestFailed;
+}
+
+// fetch() that turns network failures (server stopped, etc.) into a Korean
+// message instead of the browser's "Failed to fetch".
+async function fetchOrExplain(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (e) {
+    throw new Error(MSG.networkError);
+  }
+}
+
 async function postForm(url, params) {
-  const res = await fetch(url, { method: "POST", body: new URLSearchParams(params) });
+  const res = await fetchOrExplain(url, { method: "POST", body: new URLSearchParams(params) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || MSG.requestFailed);
+  if (!res.ok) throw new Error(errorDetail(data));
   return data;
 }
 
@@ -97,7 +137,30 @@ function initToast() {
   const url = new URL(window.location.href);
   url.searchParams.delete("msg");
   window.history.replaceState({}, "", url);
-  fadeOutAndRemove(toast, 3000);
+  toast.addEventListener("click", () => toast.remove());
+  // An error flash stays until dismissed — it may explain why a save failed.
+  if (!toast.classList.contains("toast-error")) fadeOutAndRemove(toast, TOAST_MS.flash);
+}
+
+// Back/forward restores a page from the bfcache exactly as it was left — with
+// the top progress bar from an auto-submit still running. Clear it.
+function initNavigationReset() {
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) document.body.classList.remove("is-navigating");
+  });
+}
+
+// Job-list filters render <details open> so they work without JS; on narrow
+// screens collapse them (unless a filter is active) to save space, and reopen
+// when the viewport widens (the summary toggle is hidden there).
+function initFilterDetails() {
+  const details = document.querySelector("details[data-collapse-mobile]");
+  if (!details) return;
+  const wide = window.matchMedia("(min-width: 701px)");
+  if (!wide.matches && !details.hasAttribute("data-has-active")) details.open = false;
+  wide.addEventListener("change", (e) => {
+    if (e.matches) details.open = true;
+  });
 }
 
 function initThemeToggle() {
@@ -110,10 +173,9 @@ function initThemeToggle() {
     if (!themeToggle) return;
     themeToggle.textContent = isDark() ? "☀️" : "🌙";
     themeToggle.setAttribute("aria-pressed", String(isDark()));
-    themeToggle.setAttribute(
-      "aria-label",
-      isDark() ? "라이트 모드로 전환" : "다크 모드로 전환"
-    );
+    // Fixed label + aria-pressed: a toggle button announces its state once
+    // ("다크 모드, 눌림") instead of a label that flips along with it.
+    themeToggle.setAttribute("aria-label", MSG.darkMode);
   };
 
   // While the user has made no explicit choice, follow the OS as it changes.
@@ -183,6 +245,9 @@ function initAutoSubmit() {
   document.querySelectorAll("[data-autosubmit]").forEach((el) => {
     el.addEventListener("change", () => {
       if (!el.form) return;
+      // form.submit() skips constraint validation — e.g. a `required` picker
+      // switched back to its placeholder must not navigate.
+      if (!el.form.checkValidity()) return;
       // The change triggers a full-page GET; show a top progress bar so the
       // wait isn't a dead moment.
       document.body.classList.add("is-navigating");
@@ -209,9 +274,13 @@ function initSourceSiteGuess() {
   sourceSiteEl.addEventListener("change", () => { sourceSiteTouched = true; });
 
   const statusEl = document.getElementById("source-site-status");
+  // `change` and `blur` both fire after one edit — only ask once per value.
+  let lastGuessedUrl = urlEl.value.trim();
   const guessSource = async () => {
-    if (sourceSiteTouched || !urlEl.value.trim()) return;
-    if (statusEl) statusEl.textContent = "감지 중...";
+    const url = urlEl.value.trim();
+    if (sourceSiteTouched || !url || url === lastGuessedUrl) return;
+    lastGuessedUrl = url;
+    if (statusEl) statusEl.textContent = MSG.detectingSource;
     try {
       const data = await postForm("/jobs/guess-source", { url: urlEl.value });
       if (statusEl) statusEl.textContent = "";
@@ -230,18 +299,25 @@ function initSourceSiteGuess() {
   urlEl.addEventListener("blur", guessSource);
 }
 
+// Set by initSkillPreview so OCR can re-run the preview after appending text.
+let runSkillPreview = null;
+
 function initSkillPreview() {
   const previewBtn = document.getElementById("preview-btn");
   const rawTextEl = document.getElementById("raw_text");
   if (!previewBtn || !rawTextEl) return;
 
   // Fields the user has typed/selected into by hand are never overwritten by an
-  // auto-guess, even if they later clear them back out.
+  // auto-guess, even if they later clear them back out. Fields that already
+  // hold a value (the edit form, or a re-rendered form after a failed save) are
+  // left alone too — only empty fields, or ones this preview filled itself, get
+  // a guess.
   const autoFillIds = [
     "title", "company", "address", "position", "experience_level",
     "employment_type", "remote_policy", "deadline", "salary_text",
   ];
   const touched = new Set();
+  const autoFilled = new Set();
   autoFillIds.forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -270,6 +346,7 @@ function initSkillPreview() {
         if (!value) return;
         const el = document.getElementById(id);
         if (!el) return;
+        if (el.value && !autoFilled.has(id)) return;
         if (el.tagName === "SELECT" && !Array.from(el.options).some((o) => o.value === value)) {
           // e.g. an experience range like "3년 이상" that isn't a preset option
           // — add it so the guess isn't silently dropped.
@@ -278,9 +355,10 @@ function initSkillPreview() {
         el.value = value;
         el.classList.add("field-flash");
         setTimeout(() => el.classList.remove("field-flash"), 900);
+        autoFilled.add(id);
         filled.push(id);
       });
-      if (filled.length) showToast(`원문에서 ${filled.length}개 항목을 채웠습니다 — 저장 전에 확인하세요.`);
+      if (filled.length) showToast(MSG.autoFilled(filled.length));
     } catch (e) {
       showError(e.message || MSG.requestFailed);
     } finally {
@@ -289,8 +367,7 @@ function initSkillPreview() {
   };
 
   previewBtn.addEventListener("click", runPreview);
-  // Exposed so OCR can re-run the preview after it appends extracted text.
-  window.__jobfitRunPreview = runPreview;
+  runSkillPreview = runPreview;
 
   // Paste-and-go: auto-fill as soon as the posting text lands, no extra click.
   rawTextEl.addEventListener("paste", (event) => {
@@ -315,19 +392,32 @@ function initSkillPreview() {
 async function ocrOneFile(file) {
   const formData = new FormData();
   formData.append("file", file);
-  const res = await fetch("/jobs/ocr", { method: "POST", body: formData });
+  const res = await fetchOrExplain("/jobs/ocr", { method: "POST", body: formData });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || "텍스트 추출에 실패했습니다.");
+  if (!res.ok) throw new Error(typeof data.detail === "string" && data.detail ? data.detail : MSG.ocrFailed);
   const extracted = (data.text || "").trim();
-  if (!extracted) throw new Error("텍스트를 찾지 못했습니다.");
+  if (!extracted) throw new Error(MSG.ocrNoText);
   return extracted;
 }
+
+// One OCR batch at a time: a second run (e.g. pasting a screenshot mid-batch)
+// would capture the busy button as its "restore" state and leave it disabled.
+let ocrRunning = false;
 
 async function runOcrFiles(files) {
   const rawTextEl = document.getElementById("raw_text");
   const ocrStatusEl = document.getElementById("ocr-status");
   const ocrBtn = document.getElementById("ocr-btn");
-  if (!files.length || !rawTextEl || !ocrStatusEl) return;
+  if (!rawTextEl || !ocrStatusEl) return;
+  if (!files.length) {
+    showError(MSG.ocrNoFile);
+    return;
+  }
+  if (ocrRunning) {
+    showError(MSG.ocrBusy);
+    return;
+  }
+  ocrRunning = true;
   const restoreOcrBtn = setButtonBusy(ocrBtn, MSG.ocrOne);
 
   const extractedTexts = [];
@@ -339,7 +429,7 @@ async function runOcrFiles(files) {
       try {
         extractedTexts.push(await ocrOneFile(files[i]));
       } catch (e) {
-        failed.push(files[i].name || `이미지 ${i + 1}`);
+        failed.push(files[i].name || MSG.ocrImageName(i + 1));
       }
     }
 
@@ -355,16 +445,16 @@ async function runOcrFiles(files) {
       ocrStatusEl.textContent =
         files.length > 1 ? MSG.ocrDoneBatch(files.length) : MSG.ocrDoneOne;
     } else if (extractedTexts.length) {
-      ocrStatusEl.textContent =
-        `${files.length}개 중 ${extractedTexts.length}개 완료 (실패: ${failed.join(", ")})`;
+      ocrStatusEl.textContent = MSG.ocrPartial(files.length, extractedTexts.length, failed.join(", "));
     } else {
       ocrStatusEl.textContent = "";
-      showError(`텍스트 추출에 실패했습니다 (${failed.join(", ")})`);
+      showError(MSG.ocrAllFailed(failed.join(", ")));
     }
 
-    if (extractedTexts.length && window.__jobfitRunPreview) window.__jobfitRunPreview();
+    if (extractedTexts.length && runSkillPreview) runSkillPreview();
   } finally {
     restoreOcrBtn();
+    ocrRunning = false;
   }
 }
 
@@ -372,7 +462,13 @@ function initOcr() {
   const ocrBtn = document.getElementById("ocr-btn");
   const ocrFileEl = document.getElementById("ocr-file");
   if (!ocrBtn || !ocrFileEl) return;
-  ocrBtn.addEventListener("click", () => runOcrFiles(Array.from(ocrFileEl.files)));
+  ocrBtn.addEventListener("click", async () => {
+    const files = Array.from(ocrFileEl.files);
+    await runOcrFiles(files);
+    // Clear the picker so pressing the button again doesn't re-append the
+    // same text (unless the run was refused because one was already going).
+    if (files.length && !ocrRunning) ocrFileEl.value = "";
+  });
 }
 
 function initRawTextCounter() {
@@ -411,11 +507,11 @@ function initCopyButtons() {
           document.execCommand("copy");
           sel.removeAllRanges();
         }
-        btn.textContent = "복사됨 ✓";
-        showToast("클립보드에 복사했습니다.");
+        btn.textContent = MSG.copied;
+        showToast(MSG.copiedToast);
       } catch (e) {
-        btn.textContent = "복사 실패";
-        showError("복사하지 못했습니다. 텍스트를 직접 선택해 복사해 주세요.");
+        btn.textContent = MSG.copyFailed;
+        showError(MSG.copyFailedToast);
       }
       setTimeout(() => { btn.textContent = defaultText; }, 1500);
     });

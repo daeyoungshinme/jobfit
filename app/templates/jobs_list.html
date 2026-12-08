@@ -8,7 +8,7 @@
   <a href="/jobs/new" class="btn-primary">+ 새 공고 등록</a>
 </div>
 
-<details class="filter-details card">
+<details class="filter-details card" open data-collapse-mobile{% if active_filter_count %} data-has-active{% endif %}>
   <summary>필터{% if active_filter_count %} <span class="tag tag-source">{{ active_filter_count }}</span>{% endif %}</summary>
   <form method="get" action="/jobs" class="filter-bar">
   {{ filter_group("position", "직무", POSITION_CHOICES, filters.position) }}
@@ -40,7 +40,7 @@
     {% set dd = deadline_dday(job.deadline) %}
     <h3>{{ job.title }} {% if job.status %}<span class="tag tag-status">{{ enum_label("job_status", job.status) }}</span>{% endif %}
       {% if dd %}<span class="tag {{ dd.css }}" title="마감일 {{ job.deadline }}">{{ dd.badge }}</span>{% endif %}</h3>
-    <p class="meta">{{ job.company }} · {{ enum_label("position", job.position) }} {% if job.experience_level %}· {{ enum_label("experience_level", job.experience_level) }}{% endif %}
+    <p class="meta">{% if job.company %}{{ job.company }} · {% endif %}{{ enum_label("position", job.position) }} {% if job.experience_level %}· {{ enum_label("experience_level", job.experience_level) }}{% endif %}
       {% if job.remote_policy %}· {{ enum_label("remote_policy", job.remote_policy) }}{% endif %}
       {% if job.source_site %} · <span class="tag tag-source">{{ job.source_site }}</span>{% endif %}
     </p>

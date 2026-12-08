@@ -1,18 +1,34 @@
-{% macro resume_fields(values) %}
+{# 오류 키 → 이 파셜의 입력란 id. error_banner(errors, anchors=RESUME_FIELD_ANCHORS) 용. #}
+{% set RESUME_FIELD_ANCHORS = {"career": "rf-career", "projects": "rf-projects", "education": "rf-education", "skills_text": "rf-skills"} %}
+
+{% macro _field_attrs(fid, error) -%}
+class="{{ 'field-error' if error }}"{% if error %} aria-invalid="true" aria-describedby="{{ fid }}-error"{% endif %}
+{%- endmacro %}
+
+{% macro _field_error(fid, error) -%}
+{% if error %}<span class="field-error-text" id="{{ fid }}-error">{{ error }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro resume_fields(values, errors=None) %}
 {% set v = values or {} %}
+{% set e = errors or {} %}
 <div class="card form-card">
   <h3>상세 내용</h3>
   <label for="rf-career">경력/경험
-    <textarea name="career" id="rf-career" rows="5" placeholder="회사, 기간, 담당 업무와 성과를 적어주세요">{{ v.career or '' }}</textarea>
+    <textarea name="career" id="rf-career" rows="5" placeholder="회사, 기간, 담당 업무와 성과를 적어주세요" {{ _field_attrs("rf-career", e.career) }}>{{ v.career or '' }}</textarea>
+    {{ _field_error("rf-career", e.career) }}
   </label>
   <label for="rf-projects">프로젝트
-    <textarea name="projects" id="rf-projects" rows="5" placeholder="프로젝트명, 역할, 사용 기술, 성과를 적어주세요">{{ v.projects or '' }}</textarea>
+    <textarea name="projects" id="rf-projects" rows="5" placeholder="프로젝트명, 역할, 사용 기술, 성과를 적어주세요" {{ _field_attrs("rf-projects", e.projects) }}>{{ v.projects or '' }}</textarea>
+    {{ _field_error("rf-projects", e.projects) }}
   </label>
   <label for="rf-education">학력
-    <textarea name="education" id="rf-education" rows="3" placeholder="학교, 전공, 졸업연도">{{ v.education or '' }}</textarea>
+    <textarea name="education" id="rf-education" rows="3" placeholder="학교, 전공, 졸업연도" {{ _field_attrs("rf-education", e.education) }}>{{ v.education or '' }}</textarea>
+    {{ _field_error("rf-education", e.education) }}
   </label>
   <label for="rf-skills">보유 기술 스킬 (쉼표로 구분)
-    <input type="text" name="skills_text" id="rf-skills" placeholder="예: Python, FastAPI, PostgreSQL, Docker" value="{{ v.skills_text or '' }}">
+    <input type="text" name="skills_text" id="rf-skills" placeholder="예: Python, FastAPI, PostgreSQL, Docker" value="{{ v.skills_text or '' }}" {{ _field_attrs("rf-skills", e.skills_text) }}>
+    {{ _field_error("rf-skills", e.skills_text) }}
   </label>
 </div>
 {% endmacro %}
@@ -21,7 +37,7 @@
 <div class="card form-card">
   <h3>경력 정보 <span class="hint-inline">(매칭 점수의 경력 적합도 축에 사용)</span></h3>
   <label for="cm-total-years">총 경력 (년)
-    <input type="number" name="total_years" id="cm-total-years" min="0" max="60" step="1" value="{{ total_years or '' }}" placeholder="예: 3">
+    <input type="number" name="total_years" id="cm-total-years" min="0" max="60" step="1" value="{{ total_years if total_years is not none else '' }}" placeholder="예: 3 (신입은 0)">
   </label>
   <label for="cm-target-position">목표 직무
     <select name="target_position" id="cm-target-position">

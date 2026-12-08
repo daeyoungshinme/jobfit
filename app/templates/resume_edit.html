@@ -2,14 +2,14 @@
 {% block title %}{{ resume.label }} 수정 - JobFit{% endblock %}
 {% block content %}
 {% from "_forms.html" import text_field, error_banner, raw_text_editor %}
-{% from "_resume_fields.html" import resume_fields, career_meta_fields %}
+{% from "_resume_fields.html" import resume_fields, career_meta_fields, RESUME_FIELD_ANCHORS %}
 {% from "_breadcrumb.html" import breadcrumb %}
 {% set errors = errors or {} %}
 {% set v = values or {} %}
 {{ breadcrumb([("이력서", "/resumes"), (resume.label, "/resumes/" ~ resume.id), ("수정", None)]) }}
 <h1>이력서 수정</h1>
 
-{{ error_banner(errors) }}
+{{ error_banner(errors, anchors=RESUME_FIELD_ANCHORS) }}
 
 <form method="post" action="/resumes/{{ resume.id }}/edit">
   <div class="card form-card">
@@ -20,7 +20,7 @@
   {% if resume.source_type == "file" %}
   {{ raw_text_editor(resume, v.raw_text, errors.raw_text) }}
   {% else %}
-  {{ resume_fields(values=v if v else resume.structured) }}
+  {{ resume_fields(values=v if v else resume.structured, errors=errors) }}
   {% endif %}
 
   {{ career_meta_fields(v.total_years if v else resume.total_years, v.target_position if v else resume.target_position) }}

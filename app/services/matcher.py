@@ -256,4 +256,6 @@ def skill_ranking(jobs: list[JobPosting]) -> list[SkillRank]:
             total_count=required_count + preferred_count,
             percentage=round(mention_counter.get(name, 0) / total_jobs * 100, 1),
         ))
-    return sorted(ranking, key=lambda r: r.total_count, reverse=True)
+    # 동점은 이름순 — set 순회 순서(문자열 해시)는 프로세스마다 달라 재시작할 때마다
+    # 랭킹·프로필 스킬 순서가 바뀌었다.
+    return sorted(ranking, key=lambda r: (-r.total_count, r.name))

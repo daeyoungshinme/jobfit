@@ -18,6 +18,8 @@ Model / service imports stay function-local to keep `app.db` importable before
 `app.models` exists (see the module-load ordering note in `app/db.py`).
 """
 
+import hashlib
+
 from sqlalchemy import text
 
 from app import db
@@ -237,6 +239,62 @@ def _backfill_resume_career() -> None:
         session.close()
 
 
+def analysis_rules_fingerprint() -> str:
+    """파서 규칙 버전 + 스킬 사전 내용 해시. 둘 중 하나라도 바뀌면 저장된 분석 결과
+    (공고 섹션·스킬, 이력서 스킬)가 현재 규칙과 어긋난 것이다."""
+    from app.services.job_parser import PARSER_RULES_VERSION
+    from app.services.skill_extractor import DICTIONARY_PATH
+
+    digest = hashlib.sha256(DICTIONARY_PATH.read_bytes()).hexdigest()[:16]
+    return f"{PARSER_RULES_VERSION}:{digest}"
+
+
+def _reapply_analysis_rules() -> None:
+    """저장된 원문으로 공고의 섹션·스킬과 이력서의 extracted_skills 를 다시 계산한다.
+
+    사용자가 입력/수정하는 필드(제목·회사·경력·마감일·total_years 등)는 건드리지
+    않는다 — 규칙이 바뀌어도 사용자 판단을 덮어쓰지 않도록. Core UPDATE 로
+    `updated_at` 을 그대로 두어, 규칙 갱신이 "사용자가 최근 수정함"으로 보이지 않게
+    한다. 행 단위로 격리해 불량 원문 한 건이 기동을 막지 못한다.
+    """
+    from types import SimpleNamespace
+
+    from sqlalchemy import select, update
+
+    from app.models import JobPosting, Resume
+    from app.services.job_parser import apply_parsed_sections, normalize_newlines, parse_job_posting
+    from app.services.skill_extractor import extract_skill_names
+
+    session = db.SessionLocal()
+    try:
+        for job_id, raw_text in session.execute(select(JobPosting.id, JobPosting.raw_text)).all():
+            try:
+                fields = SimpleNamespace()
+                apply_parsed_sections(fields, parse_job_posting(normalize_newlines(raw_text or "")))
+                session.execute(
+                    update(JobPosting)
+                    .where(JobPosting.id == job_id)
+                    .values(**vars(fields), updated_at=JobPosting.updated_at)
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                logger.warning("job_posting %s 분석 규칙 재적용 실패 — 건너뜁니다", job_id, exc_info=True)
+        for resume_id, raw_text in session.execute(select(Resume.id, Resume.raw_text)).all():
+            try:
+                session.execute(
+                    update(Resume)
+                    .where(Resume.id == resume_id)
+                    .values(extracted_skills=extract_skill_names(raw_text or ""), updated_at=Resume.updated_at)
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                logger.warning("resume %s 분석 규칙 재적용 실패 — 건너뜁니다", resume_id, exc_info=True)
+    finally:
+        session.close()
+
+
 def _run_data_migrations() -> None:
     """One-off data migrations, each guarded by its own schema_meta flag so it
     runs exactly once per database. Add a new step as another
@@ -264,6 +322,11 @@ def _run_data_migrations() -> None:
     if _get_meta("resume_career_backfilled") != "done":
         _backfill_resume_career()
         _set_meta("resume_career_backfilled", "done")
+    # 일회성 플래그가 아니라 지문 비교 — 파서 규칙이나 스킬 사전이 바뀔 때마다 1회.
+    fingerprint = analysis_rules_fingerprint()
+    if _get_meta("analysis_rules_fingerprint") != fingerprint:
+        _reapply_analysis_rules()
+        _set_meta("analysis_rules_fingerprint", fingerprint)
 
 
 def run_migrations() -> None:

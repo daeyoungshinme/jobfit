@@ -281,9 +281,11 @@ def _study_topics(owned: list[str], match: MatchResult | None, job: JobPosting |
     return topics
 
 
-def build_interview_prep(resume: Resume, job: JobPosting | None) -> InterviewPrep:
+def build_interview_prep(
+    resume: Resume, job: JobPosting | None, *, skill_weights: dict[str, float] | None = None
+) -> InterviewPrep:
     match = (
-        compute_match(resume.extracted_skills or [], job, resume=resume)
+        compute_match(resume.extracted_skills or [], job, resume=resume, skill_weights=skill_weights)
         if job is not None
         else None
     )

@@ -11,11 +11,11 @@ import re
 from app.enums import EXPERIENCE_LEVEL
 
 # "3~5년"·"3-5년" 모두 허용 — job_parser 가 붙여넣은 공고 텍스트에서 하이픈 표기도
-# 받는다. \b 로 "2020~2023년"(설립연도) 같은 4자리와 앞 토큰 붙은 경우를 배제하되
-# 1~2자리로 상한을 둔다.
-EXPERIENCE_RANGE_RE = re.compile(r"\b(\d{1,2})\s*[~\-]\s*(\d{1,2})\s*년")
-# "5년 이상"·"5년~"·"5년+"
-EXPERIENCE_MIN_RE = re.compile(r"(\d{1,2})\s*년\s*(?:이상|~|\+)")
+# 받는다. (?<!\d) + 1~2자리 상한으로 "2020~2023년"·"2025년~"(연도)의 뒷자리를
+# 연차로 오인하지 않는다. (\b 는 한글도 단어 문자로 봐서 "경력3~5년"을 놓쳤다.)
+EXPERIENCE_RANGE_RE = re.compile(r"(?<!\d)(\d{1,2})\s*[~\-]\s*(\d{1,2})\s*년")
+# "5년 이상"·"5년~"·"5년+". "설립 15년 이상 된 기업" 같은 업력 표현은 제외.
+EXPERIENCE_MIN_RE = re.compile(r"(?<!\d)(\d{1,2})\s*년\s*(?:이상|~|\+)(?!\s*된)")
 
 _LEADING_NUMBER_RE = re.compile(r"\s*(\d+)")
 

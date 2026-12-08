@@ -6,15 +6,29 @@
 """
 
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def is_iso_date(value: str) -> bool:
-    """형식 검증 전용 — 'YYYY-MM-DD' 모양이면 True. 실제 유효한 날짜인지는
-    보지 않는다(기존 폼 검증 동작 유지). 값을 쓸 때는 parse_iso_date 로 확인."""
-    return bool(_ISO_DATE_RE.match(value or ""))
+    """'YYYY-MM-DD' 모양이면서 실제 존재하는 날짜면 True. "2025-02-30" 처럼 모양만
+    맞는 값을 저장하면 집계(parse_iso_date)에서 조용히 사라지므로 입력 단계에서 막는다."""
+    return bool(_ISO_DATE_RE.match(value or "")) and parse_iso_date(value) is not None
+
+
+def today_local() -> date:
+    """사용자 기준 '오늘'. JobFit 은 사용자 PC 에서 도는 로컬 서버라 서버 로컬 시간이
+    곧 사용자 시간이다 — 사용자가 입력한 지원일·면접일·마감일(로컬 날짜)과 비교할
+    기준일로 UTC 날짜를 쓰면 KST 00~09시에 하루가 어긋난다."""
+    return date.today()
+
+
+def to_local_date(moment: datetime | None) -> date | None:
+    """네이티브 UTC 타임스탬프(`models._now()`) → 로컬 날짜."""
+    if moment is None:
+        return None
+    return moment.replace(tzinfo=UTC).astimezone().date()
 
 
 def parse_iso_date(value: str | None) -> date | None:

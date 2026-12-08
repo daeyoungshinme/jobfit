@@ -182,3 +182,29 @@ def test_coach_shows_category_grouped_missing_skills(client, job_factory, resume
     assert response.status_code == 200
     assert "클라우드/인프라" in response.text
     assert "AWS" in response.text
+
+
+def test_score_is_identical_across_dashboard_coach_tailor_interview(client, job_factory, resume_factory):
+    """같은 이력서-공고 쌍은 어느 화면에서든 같은 점수 — 대시보드만 희소성 가중치를
+    쓰고 코칭/맞춤편집/면접은 안 쓰던 불일치, 직무 필터가 가중치를 바꾸던 불일치."""
+    import re
+
+    target = job_factory(title="대상 공고", required_skills=["Python", "Kafka", "Rust"], preferred_skills=["AWS"])
+    job_factory(title="다른 공고 1", required_skills=["Python", "AWS"])
+    job_factory(title="다른 공고 2", required_skills=["Python", "Kafka"], position="data_engineer")
+    resume = resume_factory(extracted_skills=["Python", "AWS"])
+
+    def aria_score(html):
+        return re.search(r'aria-label="매칭 점수 ([\d.]+)점"', html).group(1)
+
+    query = f"resume_id={resume.id}&job_id={target.id}"
+    coach = aria_score(client.get(f"/analysis/coach?{query}").text)
+    tailor = aria_score(client.get(f"/analysis/tailor?{query}").text)
+    interview = aria_score(client.get(f"/analysis/interview?{query}").text)
+
+    def dashboard_score(extra=""):
+        html = client.get(f"/analysis/dashboard?resume_id={resume.id}{extra}").text
+        row = html[html.index("대상 공고"):]
+        return aria_score(row)
+
+    assert coach == tailor == interview == dashboard_score() == dashboard_score("&position=backend")

@@ -9,7 +9,9 @@ from app.services.dates import is_iso_date, parse_iso_date
     "value,expected",
     [
         ("2026-09-09", True),
-        ("2026-13-45", True),   # 형식만 본다 (실제 유효성은 검사 안 함)
+        ("2026-13-45", False),  # 모양만 맞고 존재하지 않는 날짜는 거부
+        ("2025-02-30", False),
+        ("2024-02-29", True),   # 윤년
         ("2026-9-9", False),    # 한 자리 월/일은 거부
         ("2026/09/09", False),
         ("", False),

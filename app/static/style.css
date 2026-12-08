@@ -1215,3 +1215,52 @@ html:not(.js) .theme-toggle { display: none; }
   }
   .job-card:hover { transform: none; }
 }
+
+/* ==========================================================================
+   Résumé versions
+   ========================================================================== */
+
+.versions-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (max-width: 700px) {
+  .versions-layout { grid-template-columns: 1fr; }
+}
+.version-list ol { list-style: none; margin: 0; padding: 0; }
+.version-list li a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+.version-list li a:hover { background: var(--bg); }
+.version-list li.is-selected a { background: var(--bg); box-shadow: inset 3px 0 0 var(--primary); }
+.version-at { font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.version-note { font-size: var(--fs-sm); color: var(--text-muted); }
+.version-diff h2 { margin-top: 0; }
+.meta-changes { margin: var(--space-2) 0; padding-left: 1.2em; }
+
+.diff {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) 0;
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.diff-line { display: block; padding: 0 var(--space-3); }
+.diff-add, .diff-legend .diff-add { background: rgba(34, 197, 94, 0.16); }
+.diff-del, .diff-legend .diff-del { background: rgba(239, 68, 68, 0.16); text-decoration: line-through; text-decoration-color: rgba(239, 68, 68, 0.5); }
+.diff-gap { color: var(--text-muted); text-align: center; }
+.diff-legend span { padding: 0 var(--space-2); border-radius: var(--radius-sm); margin-left: var(--space-2); }

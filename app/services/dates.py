@@ -31,6 +31,13 @@ def to_local_date(moment: datetime | None) -> date | None:
     return moment.replace(tzinfo=UTC).astimezone().date()
 
 
+def to_local_datetime(moment: datetime | None) -> datetime | None:
+    """네이티브 UTC 타임스탬프 → 로컬 시각 (같은 날 여러 번 생기는 기록 표시용)."""
+    if moment is None:
+        return None
+    return moment.replace(tzinfo=UTC).astimezone()
+
+
 def parse_iso_date(value: str | None) -> date | None:
     """'YYYY-MM-DD' → date, 비었거나 문자열이 아니거나 해석 불가면 None."""
     if not isinstance(value, str):

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ resume.label }} 버전 기록 - JobFit{% endblock %}
+{% block content %}
+{% from "_breadcrumb.html" import breadcrumb %}
+{{ breadcrumb([("이력서", "/resumes"), (resume.label, "/resumes/" ~ resume.id), ("버전 기록", None)]) }}
+<h1>버전 기록</h1>
+<p class="hint">이력서를 수정·맞춤 편집·복원할 때마다 <strong>바뀌기 직전 내용</strong>이 자동으로 저장됩니다
+  (최근 {{ RESUME_VERSION_KEEP }}개). 버전을 고르면 지금 내용과 비교하고, 그 버전으로 되돌릴 수 있습니다.</p>
+
+{% if not versions %}
+<p class="empty-state">아직 저장된 이전 버전이 없습니다. 이력서를 수정하면 수정 전 내용이 여기에 남습니다.
+  <a href="/resumes/{{ resume.id }}/edit">이력서 수정하기</a></p>
+{% else %}
+<div class="versions-layout">
+  <nav class="card version-list" aria-label="버전 목록">
+    <ol>
+      {% for ver in versions %}
+      <li {% if selected and ver.id == selected.id %}aria-current="true" class="is-selected"{% endif %}>
+        <a href="?v={{ ver.id }}">
+          <span class="version-at">{{ ver.created_at | local_datetime }}</span>
+          <span class="version-note">{{ ver.note or "편집" }} 전</span>
+          {% if ver.label != resume.label %}<span class="meta">당시 이름: {{ ver.label }}</span>{% endif %}
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </nav>
+
+  <section class="card version-diff" aria-labelledby="diff-h">
+    <h2 id="diff-h">{{ selected.created_at | local_datetime }} 버전 → 현재</h2>
+    <p class="hint">{{ selected.note or "편집" }} 직전에 저장된 내용입니다.
+      <span class="diff-legend"><span class="diff-del">빼진 줄</span> <span class="diff-add">추가된 줄</span></span></p>
+
+    {% if meta_changes %}
+    <ul class="meta-changes">
+      {% for name, old, new in meta_changes %}<li>{{ name }}: {{ old }} → <strong>{{ new }}</strong></li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if diff %}
+    {# 줄마다 display:block 이라 줄바꿈 문자를 넣지 않는다(넣으면 pre 에서 빈 줄이 생긴다). #}
+    <pre class="diff" aria-label="원문 비교">
+      {%- for line in diff -%}
+      <span class="diff-line diff-{{ line.kind }}">{{ {"add": "+ ", "del": "- ", "same": "  ", "gap": ""}[line.kind] }}{{ line.text }}</span>
+      {%- endfor -%}
+    </pre>
+    {% elif not meta_changes %}
+    <p class="empty-state">이 버전과 현재 내용이 같습니다.</p>
+    {% else %}
+    <p class="hint">원문은 같고 위 항목만 다릅니다.</p>
+    {% endif %}
+
+    <form method="post" action="/resumes/{{ resume.id }}/versions/{{ selected.id }}/restore"
+      data-confirm="이 버전({{ selected.created_at | local_datetime }})으로 되돌릴까요? 지금 내용은 새 버전으로 저장되어 다시 되돌릴 수 있습니다.">
+      <button type="submit" class="btn-primary">이 버전으로 되돌리기</button>
+    </form>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

@@ -92,3 +92,24 @@ class Resume(Base):
     target_position: Mapped[str] = mapped_column(String(50), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class ResumeVersion(Base):
+    """이력서 내용이 바뀌기 직전의 스냅샷 (편집·맞춤 편집·복원 때마다 하나).
+
+    `resume_id` 는 `ApplicationEvent.job_id` 와 같은 소프트 참조다 — 이력서 삭제 시
+    `resumes.py::delete_resume` 가 함께 지운다. label 은 표시용으로 당시 값을 남긴다.
+    """
+
+    __tablename__ = "resume_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    resume_id: Mapped[int] = mapped_column(Integer, index=True)  # 소프트 참조 (FK 아님)
+    label: Mapped[str] = mapped_column(String(200), default="")
+    raw_text: Mapped[str] = mapped_column(Text, default="")
+    structured: Mapped[dict] = mapped_column(JSON, default=dict)
+    total_years: Mapped[int] = mapped_column(Integer, default=0)
+    target_position: Mapped[str] = mapped_column(String(50), default="")
+    # 무엇 때문에 바뀌었는지 ("편집", "OO 공고 맞춤 편집", "버전 복원").
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)

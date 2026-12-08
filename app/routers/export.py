@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.enums import APPLY_CHANNEL, EMPLOYMENT_TYPE, EXPERIENCE_LEVEL, JOB_STATUS, POSITION, REMOTE_POLICY
-from app.models import ApplicationEvent, JobPosting, Resume
+from app.models import ApplicationEvent, JobPosting, Resume, ResumeVersion
 from app.routers._common import list_all
 
 router = APIRouter(prefix="/export", tags=["export"])
@@ -96,6 +96,7 @@ def export_backup_json(db: Session = Depends(get_db)):
         "job_postings": [_row_dict(job) for job in list_all(db, JobPosting)],
         "resumes": [_row_dict(resume) for resume in list_all(db, Resume)],
         "application_events": [_row_dict(event) for event in list_all(db, ApplicationEvent)],
+        "resume_versions": [_row_dict(version) for version in list_all(db, ResumeVersion)],
     }
     return _attachment(
         json.dumps(payload, ensure_ascii=False, indent=2),

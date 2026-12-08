@@ -1,14 +1,16 @@
 {# Shared form-rendering pieces. Keep field markup (error class + aria wiring)
    in one place so every form associates its error text the same way. #}
 
-{% macro error_banner(errors) %}
+{# anchors: 오류 키 → 입력란 id (키와 id 가 다른 폼용, 예: label → form-label). #}
+{% macro error_banner(errors, anchors=None) %}
+{% set anchors = anchors or {} %}
 {% if errors %}
 <div class="form-error-banner" role="alert">
   <strong>입력값을 확인해주세요.</strong>
   {% if errors is mapping and errors.values()|select|list %}
   <ul>
     {% for field, message in errors.items() %}
-    {% if message %}<li><a href="#{{ field }}">{{ message }}</a></li>{% endif %}
+    {% if message %}<li><a href="#{{ anchors.get(field, field) }}">{{ message }}</a></li>{% endif %}
     {% endfor %}
   </ul>
   {% endif %}

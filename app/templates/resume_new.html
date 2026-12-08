@@ -2,13 +2,13 @@
 {% block title %}이력서 등록 - JobFit{% endblock %}
 {% block content %}
 {% from "_forms.html" import text_field, error_banner %}
-{% from "_resume_fields.html" import resume_fields, career_meta_fields %}
+{% from "_resume_fields.html" import resume_fields, career_meta_fields, RESUME_FIELD_ANCHORS %}
 {% set errors = errors or {} %}
 {% set values = values or {} %}
 {% set active_tab = active_tab or "file-tab" %}
 <h1>이력서 등록</h1>
 
-{{ error_banner(errors) }}
+{{ error_banner(errors, anchors=dict(RESUME_FIELD_ANCHORS, label=('form-label' if active_tab == 'form-tab' else 'file-label'))) }}
 
 <div class="tabs" role="tablist" aria-label="이력서 등록 방식">
   <button type="button" role="tab" aria-selected="{{ 'true' if active_tab == 'file-tab' else 'false' }}" aria-controls="file-tab" id="file-tab-btn" class="tab-btn {{ 'active' if active_tab == 'file-tab' }}" data-tab="file-tab">파일 업로드 (PDF/DOCX)</button>
@@ -16,6 +16,7 @@
 </div>
 
 <div id="file-tab" class="tab-panel {{ 'active' if active_tab == 'file-tab' }}" role="tabpanel" aria-labelledby="file-tab-btn">
+  <h2 class="nojs-only">파일 업로드 (PDF/DOCX)</h2>
   <form method="post" action="/resumes/upload" enctype="multipart/form-data" class="card form-card">
     {{ text_field("label", "이력서 이름", values.label, errors.label, required=True, placeholder="예: 2026년 8월 버전", id="file-label") }}
     <label for="file">파일 (PDF, DOCX, TXT)
@@ -28,12 +29,13 @@
 </div>
 
 <div id="form-tab" class="tab-panel {{ 'active' if active_tab == 'form-tab' }}" role="tabpanel" aria-labelledby="form-tab-btn">
+  <h2 class="nojs-only">직접 입력</h2>
   <form method="post" action="/resumes/form">
     <div class="card form-card">
       <h3>기본 정보</h3>
       {{ text_field("label", "이력서 이름", values.label, errors.label, required=True, placeholder="예: 백엔드 지원용", id="form-label") }}
     </div>
-    {{ resume_fields(values=values) }}
+    {{ resume_fields(values=values, errors=errors) }}
     {{ career_meta_fields(values.total_years, values.target_position) }}
     <button type="submit" class="btn-primary">저장</button>
   </form>

@@ -536,11 +536,11 @@ body.is-navigating::after {
   user-select: none;
 }
 
-/* On wider screens the filter panel is always open and the summary toggle
-   is hidden; the collapse is a mobile-only affordance. */
+/* The panel is rendered <details open>; on wider screens the summary toggle is
+   hidden so it stays open. A closed <details> hides its content no matter what
+   CSS says, so collapsing is left to app.js (initFilterDetails, mobile only). */
 @media (min-width: 701px) {
   .filter-details > summary { display: none; }
-  .filter-details > .filter-bar { display: flex !important; }
 }
 
 .filter-bar label {
@@ -781,8 +781,11 @@ body.is-navigating::after {
   font-weight: var(--fw-semibold);
 }
 
-.tab-panel { display: none; }
-.tab-panel.active { display: block; }
+/* Without JS the tab buttons can't switch panels, so show every panel stacked
+   and hide the dead tab bar; with JS only the active panel shows. */
+html:not(.js) .tabs { display: none; }
+.js .tab-panel { display: none; }
+.js .tab-panel.active { display: block; }
 
 /* ==========================================================================
    Suggestions
@@ -904,6 +907,10 @@ button.gap-chip:hover { box-shadow: inset 0 0 0 2px var(--primary); }
 
 /* Submit button kept for no-JS filter/status forms; hidden once JS auto-submits. */
 .js .nojs-submit { display: none; }
+/* JS-only controls: hidden rather than shown dead when scripts are off. */
+html:not(.js) .copy-btn,
+html:not(.js) .theme-toggle { display: none; }
+.js .nojs-only { display: none; }
 
 .form-error-banner {
   margin: 0 0 var(--space-4);

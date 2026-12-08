@@ -6,8 +6,8 @@
 <form method="get" action="{{ action }}">
   <input type="hidden" name="{{ hidden_name }}" value="{{ hidden_value }}">
   <label for="{{ fid }}">{{ label }}
-    <select name="{{ select_name }}" id="{{ fid }}" data-autosubmit>
-      <option value="0">{{ placeholder }}</option>
+    <select name="{{ select_name }}" id="{{ fid }}" data-autosubmit required>
+      <option value="">{{ placeholder }}</option>
       {% for it in items %}
       <option value="{{ it.id }}">{{ it[text_attr] }}{% if sub_attr %} ({{ it[sub_attr] }}){% endif %}</option>
       {% endfor %}

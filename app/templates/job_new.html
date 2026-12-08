@@ -5,5 +5,5 @@
 {% from "_breadcrumb.html" import breadcrumb %}
 {{ breadcrumb([("채용공고", "/jobs"), ("새 공고 등록", None)]) }}
 <h1>채용공고 등록</h1>
-{{ job_form(mode="new", action="/jobs", submit_label="저장", values=values, errors=errors) }}
+{{ job_form(mode="new", action="/jobs", submit_label="저장", values=values, errors=errors, duplicates=duplicates) }}
 {% endblock %}

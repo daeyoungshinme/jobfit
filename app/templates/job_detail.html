@@ -5,6 +5,7 @@
 {% from "_pick_target.html" import pick_target %}
 {% from "_forms.html" import delete_form %}
 {% from "_timeline.html" import timeline %}
+{% from "_duplicates.html" import duplicate_list %}
 {{ breadcrumb([("채용공고", "/jobs"), (job.title, None)]) }}
 
 <h1>{{ job.title }} {% if job.status %}<span class="tag tag-status">{{ enum_label("job_status", job.status) }}</span>{% endif %}</h1>
@@ -22,6 +23,14 @@
   {% elif job.deadline %}<span class="tag tag-source">마감 {{ job.deadline }}</span>{% endif %}
   {% if job.salary_text %} · {{ job.salary_text }}{% endif %}
 </p>
+{% endif %}
+
+{% if duplicates %}
+<div class="card duplicate-notice" role="note">
+  <strong>같은 공고로 보이는 항목이 {{ duplicates|length }}개 더 있습니다.</strong>
+  {{ duplicate_list(duplicates) }}
+  <p class="hint">중복이면 지원 기록이 남은 쪽을 두고 나머지를 삭제하세요. 다른 공고라면 무시해도 됩니다.</p>
+</div>
 {% endif %}
 
 <nav class="section-nav" aria-label="이 페이지 구역">

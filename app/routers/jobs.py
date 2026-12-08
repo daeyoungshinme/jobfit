@@ -27,6 +27,7 @@ from app.models import JobPosting, Resume
 from app.routers._common import get_or_404, list_all, load_job, normalize_job_status
 from app.services import application_log
 from app.services.dates import is_iso_date, today_local
+from app.services.duplicate_detector import find_duplicates
 from app.services.job_editor import (
     apply_job_content,
     new_job,
@@ -96,12 +97,21 @@ class JobForm:
         return validate_job_content(**self.as_dict())
 
 
-def _render_job_form(request: Request, template: str, form: JobForm, errors: dict, job=None):
+def _render_job_form(
+    request: Request, template: str, form: JobForm, errors: dict, job=None, *, duplicates=None, status_code=422,
+):
     return templates.TemplateResponse(
         request,
         template,
-        {"job": job, "errors": errors, "values": form.as_dict()},
-        status_code=422,
+        {"job": job, "errors": errors, "values": form.as_dict(), "duplicates": duplicates or []},
+        status_code=status_code,
+    )
+
+
+def _duplicates_of(db: Session, *, title: str, company: str, url: str, raw_text: str, exclude_id=None):
+    return find_duplicates(
+        title=title, company=company, url=url, raw_text=raw_text,
+        jobs=db.scalars(select(JobPosting)), exclude_id=exclude_id,
     )
 
 
@@ -150,10 +160,23 @@ async def ocr_job_image(file: UploadFile):
 
 
 @router.post("")
-def create_job(request: Request, form: JobForm = Depends(), db: Session = Depends(get_db)):
+def create_job(
+    request: Request,
+    form: JobForm = Depends(),
+    confirm_duplicate: str = Form(""),
+    db: Session = Depends(get_db),
+):
     errors = form.validation_errors()
     if errors:
         return _render_job_form(request, "job_new.html", form, errors)
+    # 이미 등록한 공고로 보이면 저장하지 않고 한 번 확인받는다 ("그래도 저장" 버튼이
+    # confirm_duplicate=1 로 다시 제출).
+    if not confirm_duplicate:
+        duplicates = _duplicates_of(
+            db, title=form.title, company=form.company, url=form.url, raw_text=form.raw_text,
+        )
+        if duplicates:
+            return _render_job_form(request, "job_new.html", form, {}, duplicates=duplicates, status_code=409)
 
     job = new_job(**form.as_dict())
     db.add(job)
@@ -268,6 +291,9 @@ def job_detail(job_id: int, request: Request, db: Session = Depends(get_db)):
             "suggested_channel": suggest_apply_channel(job.source_site),
             "applied_resume": applied_resume,
             "timeline_entries": application_log.timeline(application_log.events_for_job(db, job_id)),
+            "duplicates": _duplicates_of(
+                db, title=job.title, company=job.company, url=job.url, raw_text=job.raw_text, exclude_id=job.id,
+            ),
         },
     )
 

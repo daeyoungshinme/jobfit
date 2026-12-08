@@ -52,11 +52,13 @@
       헤드헌터·리크루터가 먼저 제안한 공고입니다 (인바운드)
     </label>
 
-    <details class="filter-group" {% if v.address or v.url or v.source_site or v.employment_type or v.remote_policy or v.deadline or v.salary_text %}open{% endif %}>
+    <details class="filter-group" {% if errors.url or v.address or v.url or v.source_site or v.employment_type or v.remote_policy or v.deadline or v.salary_text %}open{% endif %}>
       <summary>추가 정보 (선택 · 원문에서 일부 자동 감지)</summary>
       {{ text_field("address", "회사 주소", v.address, placeholder="예: 서울특별시 강남구 테헤란로 123") }}
       <label for="url">공고 URL
-        <input type="url" name="url" id="url" placeholder="https://..." value="{{ v.url or '' }}">
+        <input type="url" name="url" id="url" placeholder="https://..." value="{{ v.url or '' }}" class="{{ 'field-error' if errors.url }}"
+          {% if errors.url %}aria-invalid="true" aria-describedby="url-error"{% endif %}>
+        {% if errors.url %}<span class="field-error-text" id="url-error">{{ errors.url }}</span>{% endif %}
       </label>
       <label for="source_site">공고 플랫폼 <span class="hint-inline">(URL 입력 시 자동 감지, 필요하면 직접 수정)</span> <span id="source-site-status" class="hint-inline" aria-live="polite"></span>
         <input type="text" name="source_site" id="source_site" placeholder="예: 사람인, 잡코리아, 원티드" value="{{ v.source_site or '' }}">

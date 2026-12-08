@@ -6,7 +6,15 @@ the validated fields + re-parsed sections onto a `JobPosting` — lives here so
 create and edit stay in lock-step and the router keeps no business logic.
 """
 
-from app.constants import JOB_STATUS_INVALID_DETAIL, MAX_RAW_TEXT_CHARS, MAX_RAW_TEXT_MESSAGE
+from urllib.parse import urlsplit
+
+from app.constants import (
+    ALLOWED_URL_SCHEMES,
+    JOB_STATUS_INVALID_DETAIL,
+    JOB_URL_INVALID_MESSAGE,
+    MAX_RAW_TEXT_CHARS,
+    MAX_RAW_TEXT_MESSAGE,
+)
 from app.enums import APPLY_CHANNEL, JOB_STATUS, JOB_STATUS_DEFAULT, POSITION
 from app.models import JobPosting
 from app.services.job_parser import (
@@ -25,7 +33,18 @@ _REQUIRED_FIELD_MESSAGES = {
 }
 
 
-def validate_job_content(*, title: str, position: str, status: str, raw_text: str, **_ignored) -> dict:
+def is_safe_url(url: str) -> bool:
+    """빈 값이거나 http(s) 링크면 True — `href` 로 출력돼도 스크립트가 실행되지 않는다."""
+    url = url.strip()
+    if not url:
+        return True
+    parts = urlsplit(url)
+    return parts.scheme.lower() in ALLOWED_URL_SCHEMES and bool(parts.netloc)
+
+
+def validate_job_content(
+    *, title: str, position: str, status: str, raw_text: str, url: str = "", **_ignored
+) -> dict:
     """Field errors for a job-posting write, keyed by field name. Empty = OK.
 
     `JobForm` has already normalized `position` / `status` to codes (or left a
@@ -43,6 +62,8 @@ def validate_job_content(*, title: str, position: str, status: str, raw_text: st
     # preview 는 초과 시 400 을 준다 — 저장 경로도 같은 상한을 강제한다.
     if len(raw_text) > MAX_RAW_TEXT_CHARS:
         errors["raw_text"] = MAX_RAW_TEXT_MESSAGE
+    if not is_safe_url(url):
+        errors["url"] = JOB_URL_INVALID_MESSAGE
     return errors
 
 
@@ -74,7 +95,7 @@ def apply_job_content(
     job.title = title
     job.company = company or guessed.company
     job.address = address or guessed.address
-    job.url = url
+    job.url = url.strip()
     job.source_site = source_site.strip() or guess_source_site(url)
     job.position = position
     job.experience_level = experience_level

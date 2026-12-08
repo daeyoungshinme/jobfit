@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import RedirectResponse
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.constants import (
@@ -157,6 +158,11 @@ def delete_resume(resume_id: int, db: Session = Depends(get_db)):
     resume, redirect = load_resume(db, resume_id)
     if redirect:
         return redirect
+    # applied_resume_id 는 소프트 참조라 직접 끊는다 — 남겨두면 SQLite 가 삭제된 id 를
+    # 재사용할 때 공고의 "사용한 이력서"가 엉뚱한 새 이력서를 가리킨다.
+    db.execute(
+        update(JobPosting).where(JobPosting.applied_resume_id == resume.id).values(applied_resume_id=0)
+    )
     db.delete(resume)
     db.commit()
     return RedirectResponse(url="/resumes?msg=resume_deleted", status_code=303)

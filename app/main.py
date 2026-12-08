@@ -7,8 +7,9 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import security
 from app.db import init_db
-from app.routers import analysis, jobs, resumes
+from app.routers import analysis, export, jobs, resumes
 from app.templates import templates
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="JobFit", lifespan=lifespan)
+security.install(app)
 
 
 def _wants_html(request: Request) -> bool:
@@ -57,6 +59,7 @@ app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 app.include_router(jobs.router)
 app.include_router(resumes.router)
 app.include_router(analysis.router)
+app.include_router(export.router)
 
 
 @app.get("/")

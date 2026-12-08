@@ -59,6 +59,14 @@ UPLOAD_NO_TEXT_MESSAGE = "파일에서 텍스트를 추출하지 못했습니다
 # 본문은 이보다 훨씬 짧다.
 MAX_RAW_TEXT_CHARS = 50_000
 MAX_RAW_TEXT_MESSAGE = "공고 원문이 너무 깁니다 (최대 5만 자)."
+MAX_RESUME_TEXT_MESSAGE = "입력한 내용이 너무 깁니다 (항목당 최대 5만 자)."
+
+# 지원 메모·면접 일정 설명 같은 짧은 자유 입력의 상한.
+MAX_NOTE_CHARS = 5_000
+
+# 공고 링크로 허용하는 스킴 — javascript:/data: 등은 저장 단계에서 거부한다.
+ALLOWED_URL_SCHEMES = ("http", "https")
+JOB_URL_INVALID_MESSAGE = "공고 링크는 http:// 또는 https:// 로 시작해야 합니다."
 
 # 지원완료 후 이 일수가 지나도록 상태 변화가 없으면 "무응답 경과"로 분류한다.
 STALE_AFTER_DAYS = 14

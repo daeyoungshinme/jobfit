@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .venv/
 jobfit.db
+backups/
 .claude/
 *.log
 .pytest_cache/

@@ -250,3 +250,32 @@ def test_update_resume_file_source_missing_raw_text_returns_422(client, file_res
         data={"label": "파일 이력서", "raw_text": ""},
     )
     assert response.status_code == 422
+
+
+def test_delete_resume_unlinks_applied_jobs(client, db_session, job_factory, resume_factory):
+    resume = resume_factory()
+    linked = job_factory(applied_resume_id=resume.id)
+    other = job_factory(applied_resume_id=resume.id + 100)
+
+    detail = client.get(f"/resumes/{resume.id}").text
+    assert "지원한 공고 1개의 지원 기록에서 연결이 해제됩니다" in detail
+
+    response = client.post(f"/resumes/{resume.id}/delete", follow_redirects=False)
+
+    assert response.status_code == 303
+    db_session.refresh(linked)
+    db_session.refresh(other)
+    assert linked.applied_resume_id == 0
+    assert other.applied_resume_id == resume.id + 100
+
+
+def test_resume_text_over_limit_is_rejected(client, resume_factory):
+    from app.constants import MAX_RAW_TEXT_CHARS, MAX_RESUME_TEXT_MESSAGE
+
+    resume = resume_factory()
+    response = client.post(
+        f"/resumes/{resume.id}/edit",
+        data={"label": resume.label, "career": "가" * (MAX_RAW_TEXT_CHARS + 1)},
+    )
+    assert response.status_code == 422
+    assert MAX_RESUME_TEXT_MESSAGE in response.text

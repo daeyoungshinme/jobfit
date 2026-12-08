@@ -21,7 +21,7 @@ def test_upload_resume_with_file_succeeds(client):
     response = client.post(
         "/resumes/upload",
         data={"label": "테스트 이력서"},
-        files={"file": ("resume.txt", "[경력]\nPython 백엔드 개발 3년".encode("utf-8"), "text/plain")},
+        files={"file": ("resume.txt", "[경력]\nPython 백엔드 개발 3년".encode(), "text/plain")},
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -65,7 +65,7 @@ def test_upload_resume_stamps_career_meta(client, db_session):
     client.post(
         "/resumes/upload",
         data={"label": "백엔드 이력서"},
-        files={"file": ("resume.txt", "[경력]\n7년차 백엔드 개발자, Python".encode("utf-8"), "text/plain")},
+        files={"file": ("resume.txt", "[경력]\n7년차 백엔드 개발자, Python".encode(), "text/plain")},
         follow_redirects=False,
     )
     resume = db_session.query(Resume).one()

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 from app.enums import JOB_STATUS
@@ -94,7 +94,7 @@ def test_upcoming_interviews_from_events():
 
 
 def test_today_defaults_to_utc_date():
-    utc_today = datetime.now(timezone.utc).date()
+    utc_today = datetime.now(UTC).date()
     stale = _job(id=1, status="applied", applied_at=(utc_today - timedelta(days=30)).isoformat())
     report = build_activity_report([stale])  # today 미주입
     assert [r.job_id for r in report.awaiting_response] == [1]

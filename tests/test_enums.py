@@ -23,7 +23,7 @@ def test_codes_and_labels_are_unique(enum_set):
 
 @pytest.mark.parametrize("enum_set", ALL_SETS)
 def test_choices_pairs_match_codes_and_labels(enum_set):
-    assert enum_set.choices() == list(zip(enum_set.codes(), enum_set.labels()))
+    assert enum_set.choices() == list(zip(enum_set.codes(), enum_set.labels(), strict=True))
 
 
 def test_normalize_accepts_code_label_and_rejects_unknown():

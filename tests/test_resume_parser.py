@@ -53,7 +53,7 @@ def test_extract_docx_text():
 
 
 def test_extract_txt_utf8():
-    text = extract_text_from_upload("resume.txt", "경력: 백엔드 개발 3년".encode("utf-8"))
+    text = extract_text_from_upload("resume.txt", "경력: 백엔드 개발 3년".encode())
     assert text == "경력: 백엔드 개발 3년"
 
 

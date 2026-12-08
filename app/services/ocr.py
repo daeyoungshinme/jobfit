@@ -37,21 +37,21 @@ def extract_text_from_image(content: bytes) -> str:
     _ensure_tesseract_configured()
     try:
         image = Image.open(io.BytesIO(content))
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
-        raise RuntimeError("이미지 파일을 읽을 수 없습니다. 스크린샷/사진 파일인지 확인해주세요.")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise RuntimeError("이미지 파일을 읽을 수 없습니다. 스크린샷/사진 파일인지 확인해주세요.") from exc
 
     try:
         return pytesseract.image_to_string(image, lang="kor+eng")
-    except pytesseract.TesseractNotFoundError:
+    except pytesseract.TesseractNotFoundError as exc:
         raise RuntimeError(
             "Tesseract-OCR이 설치되어 있지 않습니다. "
             "https://github.com/UB-Mannheim/tesseract/wiki 에서 설치 후 다시 시도해주세요."
-        )
+        ) from exc
     except pytesseract.TesseractError as exc:
         message = str(exc)
         if "kor" in message.lower():
             raise RuntimeError(
                 "한국어 언어팩(kor.traineddata)이 설치되어 있지 않습니다. "
                 "Tesseract 설치 시 Korean을 추가로 선택해주세요."
-            )
-        raise RuntimeError(f"이미지에서 텍스트를 추출하지 못했습니다: {message}")
+            ) from exc
+        raise RuntimeError(f"이미지에서 텍스트를 추출하지 못했습니다: {message}") from exc

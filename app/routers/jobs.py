@@ -143,7 +143,7 @@ async def ocr_job_image(file: UploadFile):
     try:
         text = extract_text_from_image(content)
     except RuntimeError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"text": text}
 
 

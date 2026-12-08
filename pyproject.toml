@@ -4,3 +4,16 @@ addopts = "-q --strict-markers --strict-config"
 # 경고를 에러로 승격해 현재의 "경고 0" 상태를 회귀 방지선으로 고정한다.
 # 통제 불가한 서드파티 경고가 새로 생기면 아래에 좁은 ignore 규칙을 주석과 함께 추가.
 filterwarnings = ["error"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = [".venv", "tools"]
+
+[tool.ruff.lint]
+# 보수적 룰셋: pyflakes/pycodestyle 오류 + import 정렬 + bugbear + pyupgrade.
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+    "B008",  # FastAPI Depends()/Form() 기본값 관례
+    "E501",  # 한국어 UI 문구를 줄 길이 때문에 쪼개지 않는다
+]

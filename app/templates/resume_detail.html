@@ -70,6 +70,8 @@
 
 <div class="detail-actions">
   <a href="/resumes/{{ resume.id }}/edit" class="btn-secondary">이력서 수정</a>
-  {{ delete_form("/resumes/" ~ resume.id ~ "/delete", "이 이력서를 삭제할까요?") }}
+  {% set linked_count = jobs | selectattr("applied_resume_id", "equalto", resume.id) | list | length %}
+  {{ delete_form("/resumes/" ~ resume.id ~ "/delete",
+                 "이 이력서를 삭제할까요?" ~ (" 이 이력서로 지원한 공고 " ~ linked_count ~ "개의 지원 기록에서 연결이 해제됩니다." if linked_count else "")) }}
 </div>
 {% endblock %}

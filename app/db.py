@@ -27,7 +27,8 @@ def init_db():
     # Import here (not at module level) so `app.db` stays importable before
     # `app.models` / `app.migrations` exist — `app.models` imports `Base` from
     # this module, and `app.migrations` imports this module.
-    from app import migrations, models  # noqa: F401  (models: register on Base.metadata)
+    from app import backup, migrations, models  # noqa: F401  (models: register on Base.metadata)
 
+    backup.backup_engine_db()  # 마이그레이션이 파일을 고치기 전에 스냅샷 (하루 1회)
     Base.metadata.create_all(bind=engine)
     migrations.run_migrations()

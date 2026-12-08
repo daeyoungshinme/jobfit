@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.constants import (
     JOB_NOT_FOUND_DETAIL,
+    MAX_NOTE_CHARS,
     MAX_RAW_TEXT_CHARS,
     MAX_RAW_TEXT_MESSAGE,
     MAX_UPLOAD_BYTES,
@@ -317,6 +318,8 @@ def update_job_application(
         return RedirectResponse(url=f"/jobs/{job_id}?msg=job_application_invalid", status_code=303)
     if applied_at and not is_iso_date(applied_at):
         return RedirectResponse(url=f"/jobs/{job_id}?msg=job_application_invalid", status_code=303)
+    if len(memo) > MAX_NOTE_CHARS:
+        return RedirectResponse(url=f"/jobs/{job_id}?msg=job_application_invalid", status_code=303)
 
     if status_code:
         application_log.record_status_change(db, job, status_code)
@@ -344,7 +347,7 @@ def add_job_interview(
     if redirect:
         return redirect
     event_at = event_at.strip()
-    if not is_iso_date(event_at):
+    if not is_iso_date(event_at) or len(detail) > MAX_NOTE_CHARS:
         return RedirectResponse(url=f"/jobs/{job_id}?msg=job_application_invalid", status_code=303)
     application_log.add_interview_event(db, job_id, event_at, detail.strip())
     db.commit()

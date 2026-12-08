@@ -7,6 +7,7 @@ workspace (`analysis.py::tailor`) — so they all stay in lock-step on how
 fields must be non-blank before a write is allowed (`validate_resume_content`).
 """
 
+from app.constants import MAX_RAW_TEXT_CHARS, MAX_RESUME_TEXT_MESSAGE
 from app.models import Resume
 from app.services.skill_extractor import extract_skill_names
 from app.services.validation import require_fields
@@ -51,10 +52,14 @@ def validate_resume_content(
     same empty input.
     """
     if source_type == "file":
-        return require_fields({"raw_text": raw_text}, _RAW_TEXT_REQUIRED_MESSAGE)
+        errors = require_fields({"raw_text": raw_text}, _RAW_TEXT_REQUIRED_MESSAGE)
+        if len(raw_text) > MAX_RAW_TEXT_CHARS:
+            errors["raw_text"] = MAX_RESUME_TEXT_MESSAGE
+        return errors
     if not (career.strip() or projects.strip() or education.strip() or skills_text.strip()):
         return {"career": _FORM_CONTENT_REQUIRED_MESSAGE}
-    return {}
+    fields = {"career": career, "projects": projects, "education": education, "skills_text": skills_text}
+    return {name: MAX_RESUME_TEXT_MESSAGE for name, value in fields.items() if len(value) > MAX_RAW_TEXT_CHARS}
 
 
 def _form_structured(career: str, projects: str, education: str, skills_text: str) -> dict:

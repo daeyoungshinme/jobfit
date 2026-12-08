@@ -6,7 +6,7 @@
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.enums import JOB_STATUS
 from app.models import ApplicationEvent
@@ -49,8 +49,7 @@ def add_interview_event(db, job_id: int, event_at: str, detail: str) -> Applicat
 
 def delete_events_for_job(db, job_id: int) -> None:
     """공고 삭제 시 정리 — 무결성 강제가 아니라 뒷정리용."""
-    for event in events_for_job(db, job_id):
-        db.delete(event)
+    db.execute(delete(ApplicationEvent).where(ApplicationEvent.job_id == job_id))
 
 
 @dataclass

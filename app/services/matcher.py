@@ -7,7 +7,7 @@ from app.enums import POSITION
 from app.models import JobPosting
 from app.schemas import MatchResult, SkillRank
 from app.services.experience import describe_bounds, parse_experience_bounds
-from app.services.skill_extractor import related_skill_map
+from app.services.skill_extractor import expand_owned_skills, generic_skill_names, related_skill_map
 
 # --- 튜닝 상수 (한 곳에 모아둔다) --------------------------------------------
 # 필수/우대 축의 가중 (constants.py 에서). 오버라이드된 적 없어 상수로 고정.
@@ -150,9 +150,12 @@ def compute_match(
     skill_weights: dict[str, float] | None = None,
     resume=None,
 ) -> MatchResult:
-    owned = set(resume_skills)
-    required = job.required_skills or []
-    preferred = job.preferred_skills or []
+    # Django 보유 → Python 도 보유로 본다 (사전 `implies`).
+    owned = expand_owned_skills(resume_skills)
+    # "인프라"·"클라우드" 같은 너무 넓은 용어는 점수에서 뺀다 (사전 `generic`).
+    generic = generic_skill_names()
+    required = [s for s in (job.required_skills or []) if s not in generic]
+    preferred = [s for s in (job.preferred_skills or []) if s not in generic]
     has_skill_data = bool(required or preferred)
     related_map = related_skill_map()
 
@@ -236,9 +239,10 @@ def skill_ranking(jobs: list[JobPosting]) -> list[SkillRank]:
     required_counter: Counter[str] = Counter()
     preferred_counter: Counter[str] = Counter()
     mention_counter: Counter[str] = Counter()  # distinct jobs that mention the skill at all
+    generic = generic_skill_names()
     for job in jobs:
-        required = job.required_skills or []
-        preferred = job.preferred_skills or []
+        required = [s for s in (job.required_skills or []) if s not in generic]
+        preferred = [s for s in (job.preferred_skills or []) if s not in generic]
         required_counter.update(required)
         preferred_counter.update(preferred)
         mention_counter.update(set(required) | set(preferred))

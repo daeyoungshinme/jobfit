@@ -10,19 +10,39 @@ from app.services.skill_extractor import extract_skill_names, term_pattern
 
 # 섹션 분리·스킬 추출 규칙을 바꿀 때마다 올린다 — 시작 시 migrations 가 이 값과
 # 스킬 사전 해시를 보고 저장된 공고/이력서의 분석 결과를 한 번 다시 계산한다.
-PARSER_RULES_VERSION = 2
+PARSER_RULES_VERSION = 3
 
-_MAIN_TASKS_HEADERS = [r"주요\s*업무", r"담당\s*업무", r"업무\s*내용", r"직무\s*내용", r"하는\s*일"]
-_TECH_STACK_HEADERS = [r"기술\s*스택", r"사용\s*기술", r"개발\s*환경", r"tech\s*stack"]
-_REQUIRED_HEADERS = [r"자격\s*요건", r"필수\s*요건", r"필수\s*사항", r"지원\s*자격", r"필수\s*역량", r"자격\s*조건"]
+# 영문 헤더의 아포스트로피는 ' 와 ’ 둘 다 쓰인다.
+_APOS = r"[’']?"
+_MAIN_TASKS_HEADERS = [
+    r"주요\s*업무", r"담당\s*업무", r"업무\s*내용", r"직무\s*내용", r"하는\s*일",
+    r"이런\s*일을\s*(?:해요|합니다|하게\s*돼요|하게\s*됩니다)",
+    r"responsibilities", r"key\s*responsibilities", r"role\s*(?:&|and)\s*responsibilities",
+    rf"what\s*you{_APOS}ll\s*do", r"what\s*you\s*will\s*(?:be\s*)?do(?:ing)?", r"what\s*we\s*do",
+]
+_TECH_STACK_HEADERS = [r"기술\s*스택", r"사용\s*기술", r"개발\s*환경", r"tech\s*stack", r"our\s*stack"]
+_REQUIRED_HEADERS = [
+    # 병합 헤더 "자격요건 및 우대사항"은 자격요건으로 — 단독 "자격요건"보다 먼저 시도한다.
+    r"자격\s*요건\s*(?:및|/|·|&)\s*우대\s*사항",
+    r"자격\s*요건", r"필수\s*요건", r"필수\s*사항", r"지원\s*자격", r"필수\s*역량", r"자격\s*조건",
+    r"필요\s*역량", r"요구\s*역량", r"요구\s*사항", r"지원\s*요건",
+    r"이런\s*분(?:을|과)\s*(?:찾고\s*있어요|찾아요|찾습니다|함께하고\s*싶어요)",
+    r"(?:minimum\s*|basic\s*)?qualifications?", r"requirements?",
+    rf"what\s*you{_APOS}ll\s*(?:need|bring)", r"what\s*you\s*will\s*(?:need|bring)",
+    rf"what\s*we{_APOS}re\s*looking\s*for", r"who\s*you\s*are",
+]
 _PREFERRED_HEADERS = [
     r"우대\s*사항",
     r"우대\s*조건",
     r"우대\s*역량",
     r"우대\s*요건",
     r"우대",
+    r"이런\s*분이면\s*더\s*좋(?:아요|습니다)",
+    r"이런\s*경험이\s*있(?:다면|으면)\s*더\s*좋(?:아요|습니다)",
     r"preferred\s*(?:qualifications?|skills?|experience)?",
     r"nice\s*to\s*have",
+    r"what\s*we\s*prefer",
+    r"bonus\s*points?",
 ]
 # 복지/전형 헤더는 이제 내용을 버리지 않고 별도 섹션으로 저장한다 (job-fit 분석엔
 # 안 쓰지만 상세 페이지 표시·비교용). 여전히 앞선 우대/자격 섹션의 경계로도 작동한다.
@@ -64,7 +84,7 @@ _HEADER_DECORATION_CHARS = " \t\r[](){}【】-–—*■□▶▷◆◇○●◈
 # Strips a leading list-numbering prefix ("2. 우대사항", "3) 우대사항") before
 # header matching, since digits/periods aren't decoration characters that
 # _HEADER_DECORATION_CHARS.strip() would remove from the line.
-_HEADER_NUMBERING_PATTERN = re.compile(r"^\s*\d+[.)]\s*")
+_HEADER_NUMBERING_PATTERN = re.compile(r"^\s*(?:\d+[.)]|[①-⑳])\s*")
 
 # Separator between a header keyword and inline content on the same line
 # ("우대사항 : Docker, AWS 경험", "우대사항 - Docker, AWS 경험"). Requiring one of

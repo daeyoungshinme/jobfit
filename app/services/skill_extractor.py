@@ -15,6 +15,12 @@ class SkillEntry:
     category: str
     terms: tuple[str, ...]  # lowercased name + aliases, used for matching
     related: tuple[str, ...] = ()  # 대체/인접 스킬 이름 (매칭 부분 점수용)
+    # 이 스킬을 쓸 줄 알면 당연히 갖춘 스킬 (Django → Python). 이력서 보유 스킬
+    # 확장에만 쓴다 — 공고 쪽 요구를 늘리지는 않는다.
+    implies: tuple[str, ...] = ()
+    # "인프라"·"클라우드" 처럼 너무 넓은 용어. 태그로는 보여주되 매칭 점수·수요
+    # 랭킹에는 넣지 않는다(필수 스킬 수만 부풀린다).
+    generic: bool = False
 
 
 @lru_cache(maxsize=1)
@@ -27,8 +33,42 @@ def load_skill_entries() -> tuple[SkillEntry, ...]:
             entries.append(SkillEntry(
                 name=skill["name"], category=category, terms=terms,
                 related=tuple(skill.get("related", [])),
+                implies=tuple(skill.get("implies", [])),
+                generic=bool(skill.get("generic", False)),
             ))
     return tuple(entries)
+
+
+@lru_cache(maxsize=1)
+def implied_skill_map() -> dict[str, frozenset[str]]:
+    """스킬 이름 → 보유를 함의하는 스킬 전체 (전이 폐포: NestJS → Node.js → ...)."""
+    direct = {entry.name: set(entry.implies) for entry in load_skill_entries() if entry.implies}
+    closure: dict[str, frozenset[str]] = {}
+    for name in direct:
+        seen: set[str] = set()
+        stack = list(direct[name])
+        while stack:
+            other = stack.pop()
+            if other in seen or other == name:
+                continue
+            seen.add(other)
+            stack.extend(direct.get(other, ()))
+        closure[name] = frozenset(seen)
+    return closure
+
+
+def expand_owned_skills(skills) -> set[str]:
+    """이력서 보유 스킬 + 그것들이 함의하는 스킬 (Django 보유 → Python 도 보유)."""
+    implied = implied_skill_map()
+    owned = set(skills)
+    for name in list(owned):
+        owned |= implied.get(name, frozenset())
+    return owned
+
+
+@lru_cache(maxsize=1)
+def generic_skill_names() -> frozenset[str]:
+    return frozenset(entry.name for entry in load_skill_entries() if entry.generic)
 
 
 @lru_cache(maxsize=1)
@@ -57,8 +97,8 @@ _KOREAN_PARTICLE_CHAIN = f"(?:{_KOREAN_PARTICLES})(?:{_KOREAN_PARTICLES})?"
 
 # 한 글자 영문 스킬(C, R)은 일반 문장 속 알파벳과 헷갈리기 쉽다 — "C++"/"C#"의 일부,
 # "A/B/C 테스트", "시리즈 C 투자", "C-level" 은 스킬이 아니다.
-_SINGLE_LETTER_LEFT = r"(?<![a-z0-9/+#.\-])(?<!시리즈 )(?<!series )"
-_SINGLE_LETTER_RIGHT = r"(?![a-z0-9+#/\-])"
+_SINGLE_LETTER_LEFT = r"(?<![a-z0-9/+#.\-&])(?<!시리즈 )(?<!series )"
+_SINGLE_LETTER_RIGHT = r"(?![a-z0-9+#/\-&])"  # "R&D", "R&R" 의 R 도 아니다
 
 # 일반 영어 표현과 겹치는 용어의 제외 문맥 (용어 → (앞 lookbehind, 뒤 lookahead)).
 _TERM_EXCLUSIONS: dict[str, tuple[str, str]] = {
@@ -81,7 +121,9 @@ def term_pattern(term: str) -> re.Pattern:
     # (job_parser passes untouched posting text; extract_skills no longer
     # pre-lowercases). Terms are still stored lowercased only so alias sets
     # like {"JS", "js"} dedupe to one.
-    escaped = re.escape(term)
+    # 공백·하이픈으로 나뉜 용어는 붙여 쓰거나 하이픈으로 써도 같은 스킬이다
+    # ("spring boot" = "SpringBoot" = "spring-boot", "elastic search" = "Elasticsearch").
+    escaped = r"[\s\-]?".join(re.escape(part) for part in re.split(r"[\s\-]+", term) if part)
     if _HAS_KOREAN.search(term):
         left = r"(?<![가-힣])"
         right = rf"(?=[^가-힣]|$|{_KOREAN_PARTICLE_CHAIN}(?![가-힣]))"

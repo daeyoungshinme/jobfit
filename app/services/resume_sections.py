@@ -13,25 +13,50 @@ from app.services.text_utils import BULLET_PREFIX, strip_bullet, strip_edge_deco
 
 # 헤딩 라인은 (장식 제거 후) 키워드 + 흔한 접미어만으로 이뤄져야 한다 — fullmatch.
 # 내용 문장이 키워드를 품고 있어도("OO대학교 컴퓨터공학 졸업") 헤딩으로 오인하지 않도록.
+_STOP = "_stop"
 _HEADING_SUFFIX = r"(?:\s*(?:사항|경험|내용|요약|정보|목록))?"
 _HEADING_KEYWORDS = [
-    ("career", re.compile(rf"(?:경력|경력기술서|career|work\s*experience){_HEADING_SUFFIX}", re.IGNORECASE)),
-    ("projects", re.compile(rf"(?:프로젝트|projects?|toy\s*projects?){_HEADING_SUFFIX}", re.IGNORECASE)),
+    ("career", re.compile(
+        rf"(?:경력|경력\s*기술서|career|(?:work|professional)\s*experience|experience|employment){_HEADING_SUFFIX}",
+        re.IGNORECASE,
+    )),
+    ("projects", re.compile(
+        rf"(?:(?:주요|대표|개인|팀|사이드)\s*)?(?:프로젝트|projects?|toy\s*projects?){_HEADING_SUFFIX}",
+        re.IGNORECASE,
+    )),
     ("education", re.compile(rf"(?:학력|학위|education){_HEADING_SUFFIX}", re.IGNORECASE)),
     ("skills", re.compile(rf"(?:기술\s*스택|보유\s*기술|스킬|skills?|tech\s*stack){_HEADING_SUFFIX}", re.IGNORECASE)),
+    # 위 네 섹션 어디에도 속하지 않는 헤딩 — 앞 섹션을 끝내기만 한다(본문은 버림).
+    # 없으면 "자기소개" 본문이 바로 앞 프로젝트 섹션의 마지막 항목처럼 붙는다.
+    (_STOP, re.compile(
+        r"(?:자기\s*소개(?:서)?|자격증|자격\s*사항|수상(?:\s*경력|\s*내역)?|어학(?:\s*능력)?|"
+        r"교육\s*(?:이수|사항)|대외\s*활동|활동\s*사항|병역(?:\s*사항)?|기타(?:\s*사항)?|"
+        r"about\s*me|certifications?|awards?|languages?)",
+        re.IGNORECASE,
+    )),
 ]
+
+# 헤딩 앞 번호("1.", "1)", "①")와 강조 기호("▶", "■")는 헤딩의 일부로 본다.
+# "-"·"*"·"•" 불릿 라인은 여전히 본문 항목으로 취급한다.
+_HEADING_NUMBERING = re.compile(r"^\s*(?:\d+[.)]|[①-⑳]|[IVX]+\.)\s*")
+_CONTENT_BULLET = re.compile(r"^\s*[-*•·▪‣◦]\s+")
+# 자간을 띄운 헤딩("경 력", "학 력 사 항") — 한 글자씩 띄운 경우만 붙인다.
+_SPACED_HANGUL = re.compile(r"(?:[가-힣]\s+)+[가-힣]")
 
 _LEAD_DECORATION = re.compile(r"^[\s\[\(【<#*■◆▶●○∙・]+")
 _TRAIL_DECORATION = re.compile(r"[\s\]\)】>#*:：]+$")
 
 
 def _clean_heading(line: str) -> str:
-    stripped = _LEAD_DECORATION.sub("", line.strip())
-    return _TRAIL_DECORATION.sub("", stripped).strip()
+    stripped = _LEAD_DECORATION.sub("", _HEADING_NUMBERING.sub("", line.strip(), count=1))
+    cleaned = _TRAIL_DECORATION.sub("", stripped).strip()
+    if _SPACED_HANGUL.fullmatch(cleaned):
+        cleaned = re.sub(r"\s+", "", cleaned)
+    return cleaned
 
 
 def _match_heading(line: str) -> str | None:
-    if not line.strip() or BULLET_PREFIX.match(line):
+    if not line.strip() or _CONTENT_BULLET.match(line):
         return None
     cleaned = _clean_heading(line)
     if not cleaned or len(cleaned) > 20:
@@ -53,7 +78,7 @@ def split_resume_sections(raw_text: str) -> dict[str, str]:
     for line in raw_text.splitlines():
         key = _match_heading(line)
         if key is not None:
-            current = key
+            current = None if key == _STOP else key
             continue
         if current is not None:
             buckets[current].append(line)

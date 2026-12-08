@@ -1,3 +1,5 @@
+import pytest
+
 from app.constants import MAX_RAW_TEXT_CHARS
 from app.services.job_parser import (
     guess_posting_fields,
@@ -461,3 +463,45 @@ def test_split_sections_survives_crlf_line_endings():
     assert parsed.required_text.startswith("• Kafka 기반 Streaming 시스템 이해")
     assert "Spark 활용 경험" in parsed.preferred_text
     assert "복지카드로 점심 식대를 지원!" not in parsed.preferred_text
+
+
+# --- 섹션 헤더 어휘 확장 (PARSER_RULES_VERSION 3) ---
+
+
+@pytest.mark.parametrize(
+    "text, required, preferred, task_snippet",
+    [
+        (
+            "Responsibilities\n- Build data pipelines with Spark\n"
+            "Requirements\n- 3+ years of Python\n- SQL\nPreferred Qualifications\n- AWS",
+            ["Python", "SQL"], ["AWS"], "Build data pipelines",
+        ),
+        (
+            "What you will be doing\n- Airflow 운영\nWhat you will bring\n- SQL 능숙\n"
+            "What we prefer\n- Databricks",
+            ["SQL"], ["Databricks"], "Airflow",
+        ),
+        (
+            "What you’ll do\n- API 개발\nWhat we’re looking for\n- Go\nBonus points\n- gRPC",
+            ["Go"], ["gRPC"], "API 개발",
+        ),
+        (
+            "이런 일을 해요\n- 결제 서버 개발\n이런 분을 찾고 있어요\n- Kotlin, Spring 경험\n"
+            "이런 분이면 더 좋아요\n- Kafka 운영 경험",
+            ["Kotlin", "Spring"], ["Kafka"], "결제 서버",
+        ),
+        ("① 자격요건\n- Java\n② 우대사항\n- Redis", ["Java"], ["Redis"], ""),
+        ("필요 역량\n- Go\n지원 요건\n- Kafka", ["Go", "Kafka"], [], ""),
+    ],
+)
+def test_extended_section_headers(text, required, preferred, task_snippet):
+    result = parse_job_posting(text)
+    assert result.required_skills == required
+    assert result.preferred_skills == preferred
+    assert task_snippet in result.main_tasks_text
+
+
+def test_merged_required_and_preferred_header_counts_as_required():
+    result = parse_job_posting("자격요건 및 우대사항\n- Python 필수\n- Go 우대")
+    assert result.required_skills == ["Python", "Go"]
+    assert result.preferred_skills == []

@@ -104,3 +104,28 @@ def test_detect_sections_file_requires_headings_not_prose():
     detected = detect_sections(headed)
     assert detected["career"] and detected["education"]
     assert not detected["projects"]
+
+
+def test_split_recognizes_numbered_decorated_and_spaced_headings():
+    text = (
+        "홍길동\n"
+        "1. 경력사항\nA사 백엔드 (2020~2023)\n"
+        "▶ 주요 프로젝트\n- 결제 시스템 개편\n- 정산 배치\n"
+        "② 학 력\nOO대학교 컴퓨터공학\n"
+        "Experience\nB Corp, Data Engineer\n"
+    )
+    sections = split_resume_sections(text)
+    assert sections["career"] == "A사 백엔드 (2020~2023)\nB Corp, Data Engineer"
+    assert sections["projects"] == "- 결제 시스템 개편\n- 정산 배치"
+    assert sections["education"] == "OO대학교 컴퓨터공학"
+
+
+def test_unrelated_heading_ends_previous_section():
+    text = "프로젝트\n- 사내 메신저\n자기소개\n저는 꼼꼼합니다\n자격증\n정보처리기사"
+    assert split_resume_sections(text)["projects"] == "- 사내 메신저"
+
+
+def test_bullet_line_with_keyword_is_still_content():
+    sections = split_resume_sections("프로젝트\n- 경력\n- 기술 스택")
+    assert sections["projects"] == "- 경력\n- 기술 스택"
+    assert sections["career"] == ""

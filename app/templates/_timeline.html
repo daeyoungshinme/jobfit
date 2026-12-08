@@ -9,7 +9,9 @@
     <span class="timeline-label">{{ e.label }}</span>
     {% if e.detail %}<span class="timeline-detail">{{ e.detail }}</span>{% endif %}
     {% if delete_base and e.deletable %}
-    <span class="timeline-actions">{{ delete_form(delete_base ~ e.event_id ~ "/delete", "이 면접 일정(" ~ e.at ~ ")을 삭제할까요?") }}</span>
+    <span class="timeline-actions">
+      <a href="/export/interviews/{{ e.event_id }}.ics" download class="btn-secondary" title="이 면접 일정을 캘린더 파일(.ics)로 받기">캘린더에 추가</a>
+      {{ delete_form(delete_base ~ e.event_id ~ "/delete", "이 면접 일정(" ~ e.at ~ ")을 삭제할까요?") }}</span>
     {% endif %}
   </li>
   {% endfor %}

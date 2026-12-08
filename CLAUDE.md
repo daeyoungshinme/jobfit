@@ -26,7 +26,8 @@ ruff check                                   # 린트 (설정은 pyproject.toml 
 - [app/main.py](app/main.py) — FastAPI 앱 진입점, 라우터 등록, `lifespan`에서 `init_db()` 호출, `/static` 마운트, `/` → `/jobs` 리다이렉트.
 - [app/security.py](app/security.py) — 로컬 서버 보호. `TrustedHostMiddleware`(127.0.0.1/localhost/testserver + `JOBFIT_ALLOWED_HOSTS` 환경변수) + `same_origin_guard`(POST 등 상태 변경 요청의 `Origin`/`Referer` host:port 가 요청 `Host` 와 다르면 403, 둘 다 없으면 통과 — TestClient·curl). CSRF 토큰은 쓰지 않으므로 새 폼에 토큰을 넣을 필요 없음.
 - [app/backup.py](app/backup.py) — `init_db()`가 마이그레이션 **전에** 호출하는 하루 1회 SQLite 스냅샷(`backups/jobfit-YYYYmmdd-HHMMSS.db`, 최근 `BACKUP_KEEP=7`개). 경로는 `db.engine.url`에서 호출 시점에 읽고 in-memory는 skip, 실패해도 기동은 계속.
-- [app/routers/export.py](app/routers/export.py) — `GET /export/jobs.csv`(한국어 라벨, BOM, 수식 선두문자 무력화) / `GET /export/backup.json`(전 테이블 전 컬럼). 링크는 `base.html` 푸터.
+- [app/routers/export.py](app/routers/export.py) — `GET /export/jobs.csv`(한국어 라벨, BOM, 수식 선두문자 무력화) / `GET /export/backup.json`(전 테이블 전 컬럼) / `GET /export/interviews.ics`(오늘 이후 면접, `?scope=all` 전체) · `GET /export/interviews/{event_id}.ics`(단건). 링크는 `base.html` 푸터·활동 화면·공고 상세 타임라인.
+- [app/services/calendar_export.py](app/services/calendar_export.py) — 면접 일정 → iCalendar(RFC 5545: CRLF, 텍스트 이스케이프, 75옥텟 접기). 기본 종일 일정, 메모에 시각(`14:00`, `오후 2시 30분`; 오전/오후 없는 1~7시는 오후, `3시간`은 제외)이 있으면 1시간 시간 일정(floating time). UID는 이벤트 id 고정이라 재가져오기 시 갱신. 하루 전 알림(종일은 전날 09시).
 - [app/templates.py](app/templates.py) — 공유 `Jinja2Templates` 인스턴스, `bulleted` 필터·`flash_messages`·`enum_label`·`deadline_dday`(마감일→D-7 임박 뱃지 dict) 전역 등록.
 - [app/static/app.js](app/static/app.js) / [style.css](app/static/style.css) — 페이지 전역에서 로드되는 단일 JS/CSS. 서버사이드 렌더링을 점진적 향상(progressive enhancement)만 하는 계층 (아래 컨벤션 참고).
 - [app/templates/base.html](app/templates/base.html) — 공통 레이아웃. `#toast`(flash), `#theme-toggle`, `#main-content` 마크업 계약을 `app.js`와 공유. 탭 UI는 `.tab-btn[data-tab]`/`.tab-panel`(현재 [resume_new.html](app/templates/resume_new.html)).

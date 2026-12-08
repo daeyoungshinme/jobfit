@@ -17,7 +17,15 @@ from app.services.resume_reviewer import extract_achievement_lines
 from app.services.skill_extractor import skill_category_map
 from app.services.text_utils import dedupe, strip_edge_decoration, truncate
 
-_YEARS_PATTERN = re.compile(r"(\d{1,2})\s*년(?!제)")  # "3년차" O, "3년제 대학" X
+# 경력 연차가 분명한 표현 — "경력 5년", "총 7년", "5년차", "3년 6개월 근무".
+_STRONG_YEARS_PATTERN = re.compile(
+    r"(?:경력|연차|총)\s*[:：]?\s*(\d{1,2})\s*년"
+    r"|(?<!\d)(\d{1,2})\s*년\s*차"
+    r"|(?<!\d)(\d{1,2})\s*년\s*(?:\d{1,2}\s*개월\s*)?(?:경력|간|동안|근무|재직)"
+)
+# 그 밖의 "N년". 앞에 숫자가 붙은 연도("2023년")의 뒷자리, "3년제 대학"·"23년도",
+# "23년 3월" 같은 날짜 표기는 연차가 아니다.
+_YEARS_PATTERN = re.compile(r"(?<!\d)(\d{1,2})\s*년(?![제도])(?!\s*\d{1,2}\s*월)")
 _MAX_YEARS = 40
 
 # role 추측용 보조 키워드 — POSITION 정식 명칭에 안 걸릴 때 이력서 본문에서 찾는다.
@@ -93,9 +101,17 @@ def _guess_role(career_text: str, raw_text: str) -> str:
     return ""
 
 
+def _plausible_years(matches) -> list[int]:
+    values = [int(next(g for g in m if g)) if isinstance(m, tuple) else int(m) for m in matches]
+    return [v for v in values if 0 < v <= _MAX_YEARS]
+
+
 def _guess_years(text: str) -> int | None:
-    values = [int(m) for m in _YEARS_PATTERN.findall(text)]
-    values = [v for v in values if 0 < v <= _MAX_YEARS]
+    # 문맥이 분명한 표현이 하나라도 있으면 그것만 본다 — 본문의 다른 "N년"(학위 기간,
+    # 프로젝트 기간 등)이 총 연차를 부풀리지 않도록.
+    values = _plausible_years(_STRONG_YEARS_PATTERN.findall(text)) or _plausible_years(
+        _YEARS_PATTERN.findall(text)
+    )
     return max(values) if values else None
 
 

@@ -7,11 +7,11 @@
 
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date
 
 from app.constants import STALE_AFTER_DAYS
 from app.enums import JOB_STATUS
-from app.services.dates import parse_iso_date
+from app.services.dates import parse_iso_date, today_local
 
 _APPLIED = JOB_STATUS.codes_where("applied")
 _EARLY_STAGE = JOB_STATUS.codes_where("early")
@@ -65,9 +65,8 @@ def _next_interview_by_job(interview_events, today: date) -> dict[int, str]:
 
 
 def build_activity_report(jobs, today: date | None = None, interview_events=None) -> ActivityReport:
-    # applied_at 은 사용자 입력(로컬 날짜) 이지만 서버 기준일이 없으면 UTC 로 계산한다
-    # — 자정 경계에서 최대 하루 오차. 정확도가 필요하면 라우터가 today 를 주입한다.
-    today = today or datetime.now(UTC).date()
+    # applied_at·event_at 은 사용자가 입력한 로컬 날짜 — 기준일도 로컬 날짜로.
+    today = today or today_local()
     next_interview = _next_interview_by_job(interview_events, today)
     rows = [
         ActivityRow(

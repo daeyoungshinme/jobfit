@@ -30,7 +30,7 @@ from app.enums import (
     REMOTE_POLICY,
     enum_label,
 )
-from app.services.dates import parse_iso_date
+from app.services.dates import parse_iso_date, today_local
 from app.services.text_formatter import render_bulleted_html
 
 _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
@@ -53,7 +53,7 @@ def deadline_dday(deadline: str | None, *, today: date | None = None) -> dict | 
     due = parse_iso_date(deadline)
     if due is None:
         return None
-    days = (due - (today or date.today())).days
+    days = (due - (today or today_local())).days
     if days < 0:
         return {"badge": "마감 지남", "css": "tag", "urgent": False, "days": days}
     if days == 0:

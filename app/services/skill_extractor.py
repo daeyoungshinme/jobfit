@@ -49,9 +49,22 @@ def related_skill_map() -> dict[str, frozenset[str]]:
 # exact match, while still rejecting compound words like "복지카드" (카드 isn't
 # a particle) or "인프라스트럭처" (스트럭처 isn't a particle) as a match.
 _KOREAN_PARTICLES = (
-    "이나|이며|이랑|이라도|으로|에서|에게|한테|부터|까지|처럼|만큼|보다|밖에|마저|조차|뿐"
-    "|은|는|이|가|을|를|의|에|와|과|도|만|로|나|며|랑"
+    "이라는|이라도|이나|이며|이랑|이란|라는|으로|에서|에선|에게|한테|부터|까지|처럼|만큼|보다|밖에|마저|조차|뿐"
+    "|은|는|이|가|을|를|의|에|와|과|도|만|로|나|며|랑|란"
 )
+# 조사는 겹쳐 붙기도 한다 ("쿠버네티스에서는", "파이썬으로도", "자바와의") — 최대 2개.
+_KOREAN_PARTICLE_CHAIN = f"(?:{_KOREAN_PARTICLES})(?:{_KOREAN_PARTICLES})?"
+
+# 한 글자 영문 스킬(C, R)은 일반 문장 속 알파벳과 헷갈리기 쉽다 — "C++"/"C#"의 일부,
+# "A/B/C 테스트", "시리즈 C 투자", "C-level" 은 스킬이 아니다.
+_SINGLE_LETTER_LEFT = r"(?<![a-z0-9/+#.\-])(?<!시리즈 )(?<!series )"
+_SINGLE_LETTER_RIGHT = r"(?![a-z0-9+#/\-])"
+
+# 일반 영어 표현과 겹치는 용어의 제외 문맥 (용어 → (앞 lookbehind, 뒤 lookahead)).
+_TERM_EXCLUSIONS: dict[str, tuple[str, str]] = {
+    "go": (r"(?<!no-)(?<!no )", r"(?!\s*/\s*no)"),  # "Go/No-Go" 의사결정
+    "requests": (r"(?<!pull )(?<!merge )(?<!feature )", ""),  # "Pull Requests" 리뷰
+}
 
 
 @lru_cache(maxsize=512)
@@ -71,28 +84,44 @@ def term_pattern(term: str) -> re.Pattern:
     escaped = re.escape(term)
     if _HAS_KOREAN.search(term):
         left = r"(?<![가-힣])"
-        right = rf"(?=[^가-힣]|$|(?:{_KOREAN_PARTICLES})(?![가-힣]))"
+        right = rf"(?=[^가-힣]|$|{_KOREAN_PARTICLE_CHAIN}(?![가-힣]))"
+    elif len(term) == 1:
+        left, right = _SINGLE_LETTER_LEFT, _SINGLE_LETTER_RIGHT
     else:
         left = r"(?<![a-z0-9])"
-        right = r"(?![a-z0-9])"
-    return re.compile(rf"{left}{escaped}{right}", re.IGNORECASE)
+        # 버전 숫자가 바로 붙는 표기("Vue3", "Java8", "Python3")도 같은 스킬이다.
+        # 숫자로 끝나는 용어("ec2", "s3")는 뒤에 숫자가 더 붙으면 다른 단어로 본다.
+        right = r"(?![a-z0-9])" if term[-1].isdigit() else r"(?![a-z])"
+    extra_left, extra_right = _TERM_EXCLUSIONS.get(term, ("", ""))
+    return re.compile(rf"{left}{extra_left}{escaped}{right}{extra_right}", re.IGNORECASE)
 
 
 def extract_skills(text: str) -> list[dict]:
-    """Return unique skill hits found in text as [{"name": ..., "category": ...}, ...]."""
+    """Return unique skill hits found in text as [{"name": ..., "category": ...}, ...].
+
+    겹치는 매치는 긴 쪽만 인정한다 — "Node.js" 안의 "js"(JavaScript), "C++" 안의
+    "C", "Google Cloud" 안의 "cloud" 가 별도 스킬로 잡히지 않도록. 결과 순서는
+    사전 순서를 따른다.
+    """
     if not text:
         return []
-    hits: list[dict] = []
-    seen = set()
-    for entry in load_skill_entries():
-        if entry.name in seen:
-            continue
+    entries = load_skill_entries()
+    candidates: list[tuple[int, int, int]] = []  # (start, end, entry index)
+    for index, entry in enumerate(entries):
         for term in entry.terms:
-            if term_pattern(term).search(text):
-                hits.append({"name": entry.name, "category": entry.category})
-                seen.add(entry.name)
-                break
-    return hits
+            for match in term_pattern(term).finditer(text):
+                candidates.append((match.start(), match.end(), index))
+
+    taken: list[tuple[int, int]] = []
+    found: set[int] = set()
+    for start, end, index in sorted(candidates, key=lambda c: (c[0] - c[1], c[0])):
+        # 이미 찾은 스킬의 다른 언급도 범위는 차지한다 — 두 번째 "Node.js" 안의
+        # "js" 가 JavaScript 로 잡히지 않도록.
+        if any(start < t_end and t_start < end for t_start, t_end in taken):
+            continue
+        taken.append((start, end))
+        found.add(index)
+    return [{"name": entries[i].name, "category": entries[i].category} for i in sorted(found)]
 
 
 def extract_skill_names(text: str) -> list[str]:

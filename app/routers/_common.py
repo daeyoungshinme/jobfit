@@ -21,12 +21,24 @@ Resource-not-found policy (kept consistent by using these helpers):
 from fastapi import Form, HTTPException
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.enums import JOB_STATUS
 from app.models import JobPosting, Resume
+from app.services.matcher import scarcity_weights, skill_ranking
 from app.services.resume_editor import validate_resume_content
 from app.services.validation import require_fields
+
+
+def market_skill_weights(db: Session) -> dict[str, float]:
+    """전체 저장 공고 기준 스킬 희소성 가중치 — 매칭 점수를 보여주는 모든 화면
+    (대시보드·코칭·맞춤 편집·면접)이 같은 값을 써야 같은 이력서-공고 쌍의 점수가
+    화면마다 달라지지 않는다. 대시보드의 직무 필터와도 무관하다(필터는 표시
+    대상만 좁힌다). 스킬 컬럼만 읽는다."""
+    jobs = db.scalars(
+        select(JobPosting).options(load_only(JobPosting.required_skills, JobPosting.preferred_skills))
+    )
+    return scarcity_weights(skill_ranking(list(jobs)))
 
 
 def list_all(db: Session, model):

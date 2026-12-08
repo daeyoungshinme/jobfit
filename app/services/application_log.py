@@ -10,6 +10,7 @@ from sqlalchemy import delete, select
 
 from app.enums import JOB_STATUS
 from app.models import ApplicationEvent
+from app.services.dates import to_local_date
 
 
 def events_for_job(db, job_id: int) -> list[ApplicationEvent]:
@@ -64,7 +65,8 @@ def timeline(events: list[ApplicationEvent]) -> list[TimelineEntry]:
     """이벤트 목록을 사람이 읽는 타임라인 항목으로."""
     out: list[TimelineEntry] = []
     for event in events:
-        stamp = event.created_at.date().isoformat() if event.created_at else ""
+        local = to_local_date(event.created_at)
+        stamp = local.isoformat() if local else ""
         if event.kind == "status":
             frm = JOB_STATUS.label_of(event.from_status) if event.from_status else "(없음)"
             to = JOB_STATUS.label_of(event.to_status)

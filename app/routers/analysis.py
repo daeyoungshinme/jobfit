@@ -6,12 +6,12 @@ from sqlalchemy.orm import Session
 from app.constants import STALE_AFTER_DAYS
 from app.db import get_db
 from app.models import JobPosting, Resume
-from app.routers._common import ResumeContentForm, list_all, load_resume_and_job
+from app.routers._common import ResumeContentForm, list_all, load_resume_and_job, market_skill_weights
 from app.services import application_log
 from app.services.activity_report import build_activity_report
 from app.services.interview_prep import build_interview_prep
 from app.services.job_fit_coach import build_coaching
-from app.services.matcher import MatchConfig, rank_matches, scarcity_weights, skill_ranking
+from app.services.matcher import MatchConfig, rank_matches, skill_ranking
 from app.services.profile_exporter import build_platform_profiles
 from app.services.resume_editor import apply_resume_content, validate_resume_content
 from app.services.resume_sections import detect_sections
@@ -40,13 +40,14 @@ def dashboard(
     if resume_id:
         selected_resume = db.get(Resume, resume_id)
         if selected_resume:
-            # 희소 스킬 미보유에 더 큰 감점을 주고, ?axes=1 이면 경력·직무 적합도
+            # 희소 스킬 미보유에 더 큰 감점을 주고(가중치는 직무 필터와 무관하게 전체
+            # 공고 기준 — 코칭/면접 화면과 같은 점수), ?axes=1 이면 경력·직무 적합도
             # 축을 최종 점수에 섞는다 (기본값은 투명 노출만).
             config = MatchConfig(axes_weight=0.25) if axes else MatchConfig()
             matches = rank_matches(
                 selected_resume.extracted_skills or [], jobs,
                 config=config,
-                skill_weights=scarcity_weights(ranking),
+                skill_weights=market_skill_weights(db),
                 resume=selected_resume,
             )
 
@@ -107,7 +108,7 @@ def coach(request: Request, resume_id: int = 0, job_id: int = 0, db: Session = D
     coaching = build_coaching(
         resume.extracted_skills or [], job,
         resume_text=resume.raw_text, resume_sections=detect_sections(resume),
-        resume=resume,
+        resume=resume, skill_weights=market_skill_weights(db),
     )
     return templates.TemplateResponse(
         request,
@@ -127,7 +128,7 @@ def interview(request: Request, resume_id: int = 0, job_id: int = 0, db: Session
     if redirect:
         return redirect
 
-    prep = build_interview_prep(resume, job)
+    prep = build_interview_prep(resume, job, skill_weights=market_skill_weights(db))
     return templates.TemplateResponse(
         request,
         "interview.html",
@@ -139,11 +140,11 @@ def interview(request: Request, resume_id: int = 0, job_id: int = 0, db: Session
     )
 
 
-def _render_tailor(request, resume, job, *, errors=None, values=None, status_code=200):
+def _render_tailor(request, db, resume, job, *, errors=None, values=None, status_code=200):
     coaching = build_coaching(
         resume.extracted_skills or [], job,
         resume_text=resume.raw_text, resume_sections=detect_sections(resume),
-        resume=resume,
+        resume=resume, skill_weights=market_skill_weights(db),
     )
     return templates.TemplateResponse(
         request,
@@ -165,7 +166,7 @@ def tailor(request: Request, resume_id: int = 0, job_id: int = 0, db: Session = 
     resume, job, redirect = load_resume_and_job(db, resume_id, job_id)
     if redirect:
         return redirect
-    return _render_tailor(request, resume, job)
+    return _render_tailor(request, db, resume, job)
 
 
 @router.post("/tailor")
@@ -183,7 +184,7 @@ def save_tailored_resume(
     errors = validate_resume_content(resume.source_type, **form.content_kwargs())
     if errors:
         return _render_tailor(
-            request, resume, job, errors=errors, values=form.content_kwargs(), status_code=422
+            request, db, resume, job, errors=errors, values=form.content_kwargs(), status_code=422
         )
 
     apply_resume_content(resume, **form.content_kwargs())

@@ -1,4 +1,3 @@
-from datetime import date
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse
@@ -26,7 +25,7 @@ from app.enums import (
 from app.models import JobPosting, Resume
 from app.routers._common import get_or_404, list_all, load_job, normalize_job_status
 from app.services import application_log
-from app.services.dates import is_iso_date
+from app.services.dates import is_iso_date, today_local
 from app.services.job_editor import (
     apply_job_content,
     new_job,
@@ -330,7 +329,7 @@ def update_job_application(
     # 편의: 날짜 없이 "지원완료"(awaiting) 상태로 표시하면 오늘 날짜를 찍어준다.
     current = JOB_STATUS.get(job.status)
     if current and current.meta.get("awaiting") and not applied_at:
-        applied_at = date.today().isoformat()
+        applied_at = today_local().isoformat()
     job.applied_at = applied_at
     db.commit()
     return RedirectResponse(url=f"/jobs/{job_id}?msg=job_application_saved", status_code=303)

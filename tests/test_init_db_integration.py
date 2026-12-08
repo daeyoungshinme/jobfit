@@ -110,3 +110,83 @@ def test_init_db_adopts_v2_flag_from_legacy_backfill_flags(monkeypatch, tmp_path
         ).scalar_one()
     assert required_text == ""  # 재파싱이 돌지 않았다
     assert v2_flag == "done"    # 플래그만 채택됐다
+
+
+def _seed_stale_rows():
+    """구 규칙으로 저장된 것처럼 분석 결과가 비어 있는 공고·이력서 1건씩."""
+    from datetime import datetime
+
+    from app.models import JobPosting, Resume
+
+    stamp = datetime(2026, 1, 1, 9, 0, 0)
+    session = db_module.SessionLocal()
+    try:
+        session.add(JobPosting(
+            title="공고", company="사용자 입력 회사", position="backend", experience_level="any",
+            raw_text="Vue3, Kafka 경험\n[유의사항]\n허위 기재 시 취소",
+            required_skills=[], preferred_skills=[], updated_at=stamp,
+        ))
+        session.add(Resume(
+            label="이력서", source_type="file", raw_text="쿠버네티스에서는 운영 경험",
+            extracted_skills=[], total_years=7, updated_at=stamp,
+        ))
+        session.commit()
+    finally:
+        session.close()
+    return stamp
+
+
+def test_reapply_analysis_rules_runs_when_fingerprint_changes(monkeypatch, tmp_path):
+    engine = _use_temp_db(monkeypatch, tmp_path)
+    db_module.init_db()
+    stamp = _seed_stale_rows()
+    migrations._set_meta("analysis_rules_fingerprint", "1:old")
+
+    db_module.init_db()
+
+    with engine.connect() as conn:
+        job = conn.execute(text(
+            "SELECT required_skills, company, experience_level, updated_at FROM job_postings"
+        )).one()
+        resume = conn.execute(text("SELECT extracted_skills, total_years, updated_at FROM resumes")).one()
+        fingerprint = conn.execute(
+            text("SELECT value FROM schema_meta WHERE key = 'analysis_rules_fingerprint'")
+        ).scalar_one()
+    assert '"Vue"' in job.required_skills and '"Kafka"' in job.required_skills
+    assert (job.company, job.experience_level) == ("사용자 입력 회사", "any")  # 사용자 필드 유지
+    assert job.updated_at.startswith(stamp.isoformat(sep=" "))  # 규칙 갱신은 '수정'이 아니다
+    assert '"Kubernetes"' in resume.extracted_skills
+    assert resume.total_years == 7
+    assert resume.updated_at.startswith(stamp.isoformat(sep=" "))
+    assert fingerprint == migrations.analysis_rules_fingerprint()
+
+
+def test_reapply_analysis_rules_skips_when_fingerprint_matches(monkeypatch, tmp_path):
+    engine = _use_temp_db(monkeypatch, tmp_path)
+    db_module.init_db()  # 빈 DB 에서 지문이 현재 값으로 기록된다
+    _seed_stale_rows()
+
+    db_module.init_db()
+
+    with engine.connect() as conn:
+        required = conn.execute(text("SELECT required_skills FROM job_postings")).scalar_one()
+    assert required == "[]"
+
+
+def test_reapply_analysis_rules_isolates_bad_rows(monkeypatch, tmp_path):
+    engine = _use_temp_db(monkeypatch, tmp_path)
+    db_module.init_db()
+    _seed_stale_rows()
+    migrations._set_meta("analysis_rules_fingerprint", "1:old")
+
+    from app.services import job_parser
+
+    def boom(_raw):
+        raise ValueError("불량 원문")
+
+    monkeypatch.setattr(job_parser, "parse_job_posting", boom)
+    db_module.init_db()  # 공고 재파싱이 실패해도 기동과 이력서 재추출은 계속된다
+
+    with engine.connect() as conn:
+        skills = conn.execute(text("SELECT extracted_skills FROM resumes")).scalar_one()
+    assert '"Kubernetes"' in skills

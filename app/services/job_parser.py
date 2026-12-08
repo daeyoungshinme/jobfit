@@ -1,11 +1,16 @@
 import re
 from dataclasses import dataclass
+from datetime import date
 from urllib.parse import urlparse
 
 from app.constants import MAX_RAW_TEXT_CHARS
 from app.enums import EXPERIENCE_LEVEL, POSITION, REGION
 from app.services.experience import EXPERIENCE_MIN_RE, EXPERIENCE_RANGE_RE
 from app.services.skill_extractor import extract_skill_names, term_pattern
+
+# 섹션 분리·스킬 추출 규칙을 바꿀 때마다 올린다 — 시작 시 migrations 가 이 값과
+# 스킬 사전 해시를 보고 저장된 공고/이력서의 분석 결과를 한 번 다시 계산한다.
+PARSER_RULES_VERSION = 2
 
 _MAIN_TASKS_HEADERS = [r"주요\s*업무", r"담당\s*업무", r"업무\s*내용", r"직무\s*내용", r"하는\s*일"]
 _TECH_STACK_HEADERS = [r"기술\s*스택", r"사용\s*기술", r"개발\s*환경", r"tech\s*stack"]
@@ -66,7 +71,13 @@ _HEADER_NUMBERING_PATTERN = re.compile(r"^\s*\d+[.)]\s*")
 # these right after the header keyword (rather than accepting any trailing
 # text) is what keeps a sentence like "우대사항이 있으신 분은..." from being
 # misread as a header — there's no separator immediately after "우대사항" there.
-_INLINE_HEADER_SEPARATOR_PATTERN = re.compile(r"\s*[:：\-–—]\s*")
+_INLINE_HEADER_SEPARATOR_PATTERN = re.compile(r"\s*[:：\-–—・·∙]\s*")
+
+# A bullet-led line ("- 개발 환경: Python, Django") inside some section is a
+# labelled *item* of that section, not the start of a new one — it contributes
+# its inline content to the matched label, but the lines after it stay with the
+# section that was already open.
+_BULLET_LEAD_PATTERN = re.compile(r"^\s*[-*•·▪‣◦]\s+")
 
 # A line that is entirely wrapped in brackets ("[지원서 작성 Tip - 반드시
 # 작성해주세요!]", "【유의사항】") but didn't match any known section/stop
@@ -104,9 +115,16 @@ _BRACKET_TITLE_PATTERN = re.compile(r"^\[(?P<company>[^\]]{1,50})\]\s*(?P<rest>.
 # "(주)ABC," or "(주)ABC)" doesn't sweep the punctuation into the guessed name.
 # Bounded (not "+") so a long run of non-delimiter chars with no "주식회사"
 # can't drive O(n^2) backtracking on a pathological line.
-_COMPANY_NAME_CHARS = r"[^\s,.)\]}]{1,40}"
+_COMPANY_NAME_CHARS = r"[^\s,.)\]}:：]{1,40}"
 _COMPANY_PATTERN = re.compile(
-    rf"\(주\)\s?{_COMPANY_NAME_CHARS}|㈜\s?{_COMPANY_NAME_CHARS}|{_COMPANY_NAME_CHARS}\s?주식회사"
+    rf"\(주\)\s?{_COMPANY_NAME_CHARS}|㈜\s?{_COMPANY_NAME_CHARS}"
+    rf"|주식회사\s?{_COMPANY_NAME_CHARS}|{_COMPANY_NAME_CHARS}\s?주식회사"
+)
+_COMPANY_TRAILING_PARTICLE = re.compile(r"(?:에서는|에서|에서의|으로|의|은|는)$")
+_COMPANY_LABEL_PATTERN = re.compile(r"(?:회사명|기업명|회사\s*이름)\s*[:：]\s*(?P<value>[^\n]{1,50})")
+# "[정규직] 백엔드 개발자" 처럼 대괄호가 회사명이 아니라 공고 태그인 경우.
+_BRACKET_TAG_PATTERN = re.compile(
+    r"^(?:정규직|계약직|인턴|신입|경력|신입\s*[/·]\s*경력|경력\s*[/·]\s*신입|급구|채용|모집|마감\s*임박|재택|원격|D-\d+)$"
 )
 # Job boards like Wanted often lead with a bullet-separated metadata line
 # ("회사명∙지역∙경력조건") instead of a "[회사명] 직무명" bracket line. The
@@ -178,8 +196,11 @@ class GuessedFields:
     salary_text: str = ""
 
 
-def _find_header_lines(lines: list[str]) -> list[tuple[int, str, str]]:
-    """Return (line_index, label, inline_content) for every header line.
+def _find_header_lines(lines: list[str]) -> list[tuple[int, str, str, bool]]:
+    """Return (line_index, label, inline_content, item_only) for every header line.
+
+    `item_only` marks a bullet-led inline header ("- 개발 환경: Python") — see
+    `_BULLET_LEAD_PATTERN`.
 
     Matching is restricted to whole lines (after stripping bullet/bracket
     decoration and any list-numbering prefix) rather than scanning the raw
@@ -197,7 +218,7 @@ def _find_header_lines(lines: list[str]) -> list[tuple[int, str, str]]:
     there, trailing text is prose (e.g. "우대사항이 있으신 분은...") and the
     line is left alone.
     """
-    headers: list[tuple[int, str, str]] = []
+    headers: list[tuple[int, str, str, bool]] = []
     for i, line in enumerate(lines):
         stripped_line = line.strip()
         body = stripped_line.strip(_HEADER_DECORATION_CHARS)
@@ -208,48 +229,64 @@ def _find_header_lines(lines: list[str]) -> list[tuple[int, str, str]]:
             continue
         match = _HEADER_PATTERN.fullmatch(body)
         if match:
-            headers.append((i, match.lastgroup, ""))
+            headers.append((i, match.lastgroup, "", False))
             continue
         match = _HEADER_PATTERN.match(body)
         if match:
             sep_match = _INLINE_HEADER_SEPARATOR_PATTERN.match(body, match.end())
             if sep_match:
-                headers.append((i, match.lastgroup, body[sep_match.end():].strip()))
+                inline = body[sep_match.end():].strip()
+                item_only = bool(inline) and bool(_BULLET_LEAD_PATTERN.match(line))
+                headers.append((i, match.lastgroup, inline, item_only))
             continue
         if _BRACKET_LINE_PATTERN.fullmatch(stripped_line) and _BRACKET_NOTE_KEYWORDS_PATTERN.search(body):
-            headers.append((i, "stop", ""))
+            headers.append((i, "stop", "", False))
     return headers
 
 
 def _split_sections(text: str) -> tuple[dict[str, str], bool]:
     """Split raw text into labeled sections based on section header lines.
 
-    Falls back to treating the whole text as the required section when no
-    recognizable header is present, since most postings lead with must-have
-    qualifications. The second return value is False in that fallback case,
-    so callers can tell "no headers recognized at all" apart from a posting
-    that legitimately only has a required-qualifications section.
+    Text before the first header is usually a title/intro blurb and is dropped —
+    unless no required/tech-stack header was recognized at all, in which case it
+    becomes the required section (most postings lead with must-haves, and a lone
+    "[유의사항]" or "복지" header at the bottom must not make the parser throw the
+    whole body away). The second return value is False when no real section
+    header (anything but a stop marker) was recognized.
     """
     lines = text.splitlines()
     headers = _find_header_lines(lines)
-    if not headers:
-        sections = {"required": text, **{label: "" for label in _SECTION_LABELS if label != "required"}}
-        return sections, False
 
-    # Text before the first recognized header is usually a title/intro blurb,
-    # not part of whichever section happens to come first — drop it rather
-    # than folding it into that section (raw_text still keeps the full text).
     parts: dict[str, list[str]] = {label: [] for label in _SECTION_LABELS}
-    for i, (line_no, label, inline) in enumerate(headers):
-        if label == "stop":
-            continue
-        start = line_no + 1
+    prefix: list[str] = lines[: headers[0][0]] if headers else lines
+    current: str | None = None  # section the following lines belong to
+    opened = False  # has any real section header started yet?
+    for i, (line_no, label, inline, item_only) in enumerate(headers):
         end = headers[i + 1][0] if i + 1 < len(headers) else len(lines)
-        chunk_lines = [inline] + lines[start:end] if inline else lines[start:end]
-        parts[label].append("\n".join(chunk_lines))
+        following = lines[line_no + 1:end]
+        if label == "stop":
+            current = None
+            opened = True
+            continue
+        if not item_only:
+            current = label
+            opened = True
+            parts[label].append("\n".join([inline, *following] if inline else following))
+            continue
+        # Bullet item ("- 개발 환경: Python"): only its inline content moves.
+        parts[label].append(inline)
+        if current is not None:
+            parts[current].append("\n".join(following))
+        elif not opened:
+            prefix.extend(following)
+
+    detected = any(label != "stop" for _, label, _, _ in headers)
+    has_required = any(label in ("required", "tech_stack") and not item_only for _, label, _, item_only in headers)
+    if not has_required:
+        parts["required"].insert(0, "\n".join(prefix))
 
     sections = {label: "\n".join(chunk for chunk in chunks if chunk) for label, chunks in parts.items()}
-    return sections, True
+    return sections, detected
 
 
 def apply_parsed_sections(job, parsed: ParsedJobPosting) -> None:
@@ -305,7 +342,11 @@ def _guess_title_and_company(raw_text: str) -> tuple[str, str]:
     for line in non_empty_lines[:_TITLE_SCAN_LINES]:
         bracket_match = _BRACKET_TITLE_PATTERN.match(line)
         if bracket_match:
-            return bracket_match.group("rest").strip()[:200], bracket_match.group("company").strip()
+            company = bracket_match.group("company").strip()
+            title = bracket_match.group("rest").strip()[:200]
+            if _BRACKET_TAG_PATTERN.match(company):
+                return title, ""  # 회사명은 본문에서 따로 찾는다
+            return title, company
     # No bracket line — fall back to a "회사명∙지역∙경력..." metadata line, using
     # the next non-empty line (not the metadata line itself) as the title.
     for i, line in enumerate(non_empty_lines[:_TITLE_SCAN_LINES]):
@@ -318,8 +359,17 @@ def _guess_title_and_company(raw_text: str) -> tuple[str, str]:
 
 
 def _guess_company(raw_text: str) -> str:
+    label_match = _COMPANY_LABEL_PATTERN.search(raw_text)
+    if label_match:
+        return label_match.group("value").strip()[:50]
     match = _COMPANY_PATTERN.search(raw_text)
-    return match.group(0).strip() if match else ""
+    if not match:
+        return ""
+    company = match.group(0).strip()
+    if company.startswith("주식회사"):
+        # 접두형은 이름 뒤 조사까지 잡힌다 ("주식회사 카카오에서 채용합니다").
+        company = _COMPANY_TRAILING_PARTICLE.sub("", company)
+    return company
 
 
 def _guess_position(title: str, raw_text: str) -> str:
@@ -348,11 +398,19 @@ def _experience_code_for_range(lo: int, hi: int) -> str:
     return f"{lo}~{hi}년"
 
 
+# 경력 조건 자체를 열어둔 표현. 맨 "무관"은 "학력 무관"·"전공 무관"에도 붙으므로
+# 경력/연차와 함께 쓰였거나 "신입/경력" 병기인 경우만 본다.
+_EXPERIENCE_OPEN_PATTERN = re.compile(
+    r"(?:경력|연차)\s*(?:은|:|：)?\s*무관|신입\s*[/·,및]\s*경력|경력\s*[/·,및]\s*신입"
+)
+# 신입 "채용"을 뜻하는 표현만 — "신입 온보딩 프로그램" 같은 언급은 제외한다.
+_EXPERIENCE_ENTRY_PATTERN = re.compile(
+    r"신입\s*(?:사원|채용|모집|공채|지원\s*가능|가능|환영|도\s*지원|개발자|엔지니어)|경력\s*[:：]?\s*신입"
+)
+
+
 def _guess_experience_level(raw_text: str) -> str:
-    if re.search(r"신입", raw_text):
-        return "entry"
-    if re.search(r"경력\s*무관|\b무관\b", raw_text):
-        return "any"
+    # 구체적인 수치가 가장 강한 신호 — 본문 어딘가의 "신입"/"무관" 언급보다 우선한다.
     range_match = _EXPERIENCE_RANGE_PATTERN.search(raw_text)
     if range_match:
         return _experience_code_for_range(int(range_match.group(1)), int(range_match.group(2)))
@@ -360,13 +418,20 @@ def _guess_experience_level(raw_text: str) -> str:
     if min_match:
         n = int(min_match.group(1))
         return "y10p" if n >= 10 else f"{n}년 이상"
+    if _EXPERIENCE_OPEN_PATTERN.search(raw_text):
+        return "any"
+    if _EXPERIENCE_ENTRY_PATTERN.search(raw_text):
+        return "entry"
     return ""
 
 
 def _guess_address(raw_text: str) -> str:
-    label_match = _ADDRESS_LABEL_PATTERN.search(raw_text)
-    if label_match:
-        return label_match.group("value").strip()[:300]
+    for label_match in _ADDRESS_LABEL_PATTERN.finditer(raw_text):
+        value = label_match.group("value").strip()
+        # "이메일 주소: hr@x.com" / "홈페이지 주소: https://..." 는 회사 주소가 아니다.
+        if "@" in value or "://" in value or value.lower().startswith("www."):
+            continue
+        return value[:300]
     pattern_match = _ADDRESS_PATTERN.search(raw_text)
     return pattern_match.group(0).strip()[:300] if pattern_match else ""
 
@@ -383,8 +448,14 @@ _EMPLOYMENT_TERMS: list[tuple[str, tuple[str, ...]]] = [
 _HYBRID_PATTERN = re.compile(r"하이브리드|주\s*\d\s*(?:일|회)\s*(?:재택|출근)|부분\s*재택|재택\s*병행")
 _REMOTE_PATTERN = re.compile(r"(?:완전\s*|풀\s*)?재택(?:\s*근무)?|리모트|remote|원격\s*근무", re.IGNORECASE)
 
+# "2025.03.31" / "2025-3-31" / "2025년 3월 31일"
+_DATE_FRAGMENT = r"(\d{4})\s*(?:[.\-/]|년)\s*(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})"
+# 키워드가 날짜 앞("마감: 2025.03.31", "~ 2025.03.31") 또는 뒤("2025.03.31(월)까지").
 _DEADLINE_DATE_PATTERN = re.compile(
-    r"(?:마감|접수\s*마감|모집\s*마감|~|까지|채용\s*종료)[^\n0-9]{0,8}(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})"
+    r"(?:마감|접수\s*마감|모집\s*마감|접수\s*기간|모집\s*기간|~|까지|채용\s*종료)[^\n0-9]{0,8}" + _DATE_FRAGMENT
+)
+_DEADLINE_DATE_AFTER_PATTERN = re.compile(
+    _DATE_FRAGMENT + r"\s*일?\s*(?:\([^)\n]{0,6}\))?\s*(?:\d{1,2}:\d{2}\s*)?(?:까지|마감)"
 )
 _ALWAYS_HIRING_PATTERN = re.compile(r"상시\s*채용|수시\s*채용|채용\s*시\s*(?:마감|까지)|충원\s*시\s*마감")
 _SALARY_PATTERN = re.compile(
@@ -392,29 +463,49 @@ _SALARY_PATTERN = re.compile(
 )
 
 
+# 고용형태 단어가 지원자의 이력/기회를 말할 때 — "인턴 경험 우대", "해외 파견 기회".
+_EMPLOYMENT_CONTEXT_EXCLUSION = re.compile(r"\s*(?:경험|경력|이력|기회|출신|우대|수료)")
+# 근무형태 단어를 부정하는 꼬리 — "재택근무 불가", "리모트 없음".
+_NEGATION_TAIL = re.compile(r"\s*(?:근무\s*)?(?:불가|없음|미시행|미실시|X|x|안\s*됨|아님)")
+
+
+def _has_term(raw_text: str, term: str, exclusion: re.Pattern) -> bool:
+    return any(
+        not exclusion.match(raw_text, match.end()) for match in term_pattern(term).finditer(raw_text)
+    )
+
+
 def _guess_employment_type(raw_text: str) -> str:
     for code, terms in _EMPLOYMENT_TERMS:
-        if any(term_pattern(term).search(raw_text) for term in terms):
+        if any(_has_term(raw_text, term, _EMPLOYMENT_CONTEXT_EXCLUSION) for term in terms):
             return code
     return ""
 
 
+def _search_affirmed(pattern: re.Pattern, raw_text: str) -> bool:
+    return any(not _NEGATION_TAIL.match(raw_text, m.end()) for m in pattern.finditer(raw_text))
+
+
 def _guess_remote_policy(raw_text: str) -> str:
-    if _HYBRID_PATTERN.search(raw_text):
+    if _search_affirmed(_HYBRID_PATTERN, raw_text):
         return "hybrid"
-    if _REMOTE_PATTERN.search(raw_text):
+    if _search_affirmed(_REMOTE_PATTERN, raw_text):
         return "remote"
     return ""
 
 
 def _guess_deadline(raw_text: str) -> str:
+    # 확정된 마감일이 있으면 그것이 우선 — "마감: 2025.03.31 (우수 인재 채용 시 마감)"
+    # 의 단서 문구 때문에 "상시"로 덮어쓰지 않는다.
+    for pattern in (_DEADLINE_DATE_PATTERN, _DEADLINE_DATE_AFTER_PATTERN):
+        for match in pattern.finditer(raw_text):
+            year, month, day = (int(g) for g in match.groups())
+            try:
+                return date(year, month, day).isoformat()
+            except ValueError:  # "2025.02.30" 같은 존재하지 않는 날짜
+                continue
     if _ALWAYS_HIRING_PATTERN.search(raw_text):
         return "상시"
-    match = _DEADLINE_DATE_PATTERN.search(raw_text)
-    if match:
-        year, month, day = (int(g) for g in match.groups())
-        if 1 <= month <= 12 and 1 <= day <= 31:
-            return f"{year:04d}-{month:02d}-{day:02d}"
     return ""
 
 

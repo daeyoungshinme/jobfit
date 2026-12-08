@@ -7,7 +7,8 @@
 {% from "_coaching.html" import suggestion_list %}
 {{ breadcrumb([("이력서", "/resumes"), (resume.label, None)]) }}
 <h1>{{ resume.label }}</h1>
-<p class="meta">{{ "파일 업로드" if resume.source_type == "file" else "직접 입력" }}</p>
+<p class="meta">{{ "파일 업로드" if resume.source_type == "file" else "직접 입력" }}
+  · 마지막 수정 {{ resume.updated_at | local_date }}</p>
 
 <div class="card">
   <h3>인식된 기술 스킬 ({{ resume.extracted_skills|length }}개)</h3>
@@ -70,6 +71,10 @@
 
 <div class="detail-actions">
   <a href="/resumes/{{ resume.id }}/edit" class="btn-secondary">이력서 수정</a>
+  <a href="/resumes/{{ resume.id }}/versions" class="btn-secondary">버전 기록{% if version_count %} ({{ version_count }}){% endif %}</a>
+  <form method="post" action="/resumes/{{ resume.id }}/copy">
+    <button type="submit" class="btn-secondary" title="같은 내용으로 새 이력서를 만들어 공고별로 따로 고칩니다">복제</button>
+  </form>
   {% set linked_count = jobs | selectattr("applied_resume_id", "equalto", resume.id) | list | length %}
   {{ delete_form("/resumes/" ~ resume.id ~ "/delete",
                  "이 이력서를 삭제할까요?" ~ (" 이 이력서로 지원한 공고 " ~ linked_count ~ "개의 지원 기록에서 연결이 해제됩니다." if linked_count else "")) }}

@@ -7,6 +7,7 @@ from app.constants import (
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MESSAGE,
     RESUME_NOT_FOUND_DETAIL,
+    RESUME_VERSION_KEEP,
     UPLOAD_NO_TEXT_MESSAGE,
 )
 from app.db import get_db
@@ -18,6 +19,8 @@ from app.routers._common import (
     list_all,
     load_resume,
 )
+from app.services import resume_history
+from app.services.dates import to_local_date
 from app.services.job_parser import guess_position_code
 from app.services.profile_exporter import guess_total_years
 from app.services.resume_editor import apply_resume_content, new_resume
@@ -121,7 +124,12 @@ def resume_detail(resume_id: int, request: Request, db: Session = Depends(get_db
     return templates.TemplateResponse(
         request,
         "resume_detail.html",
-        {"resume": resume, "suggestions": suggestions, "jobs": list_all(db, JobPosting)},
+        {
+            "resume": resume,
+            "suggestions": suggestions,
+            "jobs": list_all(db, JobPosting),
+            "version_count": resume_history.version_count(db, resume_id),
+        },
     )
 
 
@@ -147,8 +155,10 @@ def update_resume(
             errors=errors, values=form.error_values(), resume=resume,
         )
 
+    before = resume_history.capture(resume)
     resume.label = form.label
     apply_resume_content(resume, **form.content_kwargs())
+    resume_history.record_if_changed(db, resume, before, note="편집")
     db.commit()
     return RedirectResponse(url=f"/resumes/{resume_id}?msg=resume_updated", status_code=303)
 
@@ -163,6 +173,53 @@ def delete_resume(resume_id: int, db: Session = Depends(get_db)):
     db.execute(
         update(JobPosting).where(JobPosting.applied_resume_id == resume.id).values(applied_resume_id=0)
     )
+    resume_history.delete_versions_for(db, resume.id)
     db.delete(resume)
     db.commit()
     return RedirectResponse(url="/resumes?msg=resume_deleted", status_code=303)
+
+
+@router.get("/{resume_id}/versions")
+def resume_versions(resume_id: int, request: Request, v: int = 0, db: Session = Depends(get_db)):
+    resume = get_or_404(db, Resume, resume_id, RESUME_NOT_FOUND_DETAIL)
+    versions = resume_history.versions_for(db, resume_id)
+    selected = next((ver for ver in versions if ver.id == v), versions[0] if versions else None)
+    return templates.TemplateResponse(
+        request,
+        "resume_versions.html",
+        {
+            "resume": resume,
+            "versions": versions,
+            "selected": selected,
+            "diff": resume_history.diff_lines(selected.raw_text, resume.raw_text) if selected else [],
+            "meta_changes": resume_history.meta_changes(selected, resume) if selected else [],
+            "RESUME_VERSION_KEEP": RESUME_VERSION_KEEP,
+        },
+    )
+
+
+@router.post("/{resume_id}/versions/{version_id}/restore")
+def restore_resume_version(resume_id: int, version_id: int, db: Session = Depends(get_db)):
+    resume, redirect = load_resume(db, resume_id)
+    if redirect:
+        return redirect
+    version = resume_history.get_version(db, resume_id, version_id)
+    if version is None:
+        return RedirectResponse(url=f"/resumes/{resume_id}/versions?msg=resume_version_not_found", status_code=303)
+    before = resume_history.capture(resume)
+    resume_history.restore_version(resume, version)
+    stamp = to_local_date(version.created_at)
+    resume_history.record_if_changed(db, resume, before, note=f"버전 복원 ({stamp} 버전으로)")
+    db.commit()
+    return RedirectResponse(url=f"/resumes/{resume_id}?msg=resume_restored", status_code=303)
+
+
+@router.post("/{resume_id}/copy")
+def copy_resume(resume_id: int, db: Session = Depends(get_db)):
+    resume, redirect = load_resume(db, resume_id)
+    if redirect:
+        return redirect
+    copy = resume_history.copy_resume(resume, label=f"{resume.label} (사본)"[:200])
+    db.add(copy)
+    db.commit()
+    return RedirectResponse(url=f"/resumes/{copy.id}/edit?msg=resume_copied", status_code=303)

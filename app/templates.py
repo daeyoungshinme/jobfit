@@ -30,7 +30,7 @@ from app.enums import (
     REMOTE_POLICY,
     enum_label,
 )
-from app.services.dates import parse_iso_date, today_local
+from app.services.dates import parse_iso_date, to_local_date, to_local_datetime, today_local
 from app.services.text_formatter import render_bulleted_html
 
 _TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
@@ -75,6 +75,22 @@ def nav_active_for(path: str) -> str:
 
 templates = Jinja2Templates(directory=_TEMPLATE_DIR)
 templates.env.filters["bulleted"] = render_bulleted_html
+
+
+def local_date(moment) -> str:
+    """UTC 타임스탬프 → 로컬 날짜 'YYYY-MM-DD' (없으면 빈 문자열)."""
+    day = to_local_date(moment)
+    return day.isoformat() if day else ""
+
+
+def local_datetime(moment) -> str:
+    """UTC 타임스탬프 → 로컬 'YYYY-MM-DD HH:MM' (없으면 빈 문자열)."""
+    local = to_local_datetime(moment)
+    return local.strftime("%Y-%m-%d %H:%M") if local else ""
+
+
+templates.env.filters["local_date"] = local_date
+templates.env.filters["local_datetime"] = local_datetime
 templates.env.globals["flash_messages"] = FLASH_MESSAGES
 templates.env.globals["nav_active_for"] = nav_active_for
 templates.env.globals["enum_label"] = enum_label

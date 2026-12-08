@@ -43,6 +43,9 @@ FLASH_MESSAGES = {
     "resume_created": ("이력서가 등록되었습니다.", "success"),
     "resume_deleted": ("이력서가 삭제되었습니다.", "success"),
     "resume_updated": ("이력서가 수정되었습니다.", "success"),
+    "resume_restored": ("이전 버전으로 되돌렸습니다. 되돌리기 전 내용도 버전 기록에 남아 있습니다.", "success"),
+    "resume_copied": ("이력서를 복제했습니다. 이름과 내용을 바꿔 공고별 버전으로 쓰세요.", "success"),
+    "resume_version_not_found": ("해당 버전을 찾지 못했습니다.", "error"),
     "job_not_found": (JOB_NOT_FOUND_DETAIL, "error"),
     "resume_not_found": (RESUME_NOT_FOUND_DETAIL, "error"),
 }
@@ -67,6 +70,8 @@ MAX_RESUME_TEXT_MESSAGE = "입력한 내용이 너무 깁니다 (항목당 최�
 MAX_NOTE_CHARS = 5_000
 # 공고 목록 검색어 길이 상한 (제목/회사명 부분 일치).
 MAX_SEARCH_CHARS = 100
+# 이력서 하나당 남겨 두는 이전 버전 수 (오래된 것부터 지운다).
+RESUME_VERSION_KEEP = 30
 
 # 공고 링크로 허용하는 스킴 — javascript:/data: 등은 저장 단계에서 거부한다.
 ALLOWED_URL_SCHEMES = ("http", "https")

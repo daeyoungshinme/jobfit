@@ -7,7 +7,7 @@ from app.constants import STALE_AFTER_DAYS
 from app.db import get_db
 from app.models import JobPosting, Resume
 from app.routers._common import ResumeContentForm, list_all, load_resume_and_job, market_skill_weights
-from app.services import application_log
+from app.services import application_log, resume_history
 from app.services.activity_report import build_activity_report
 from app.services.dates import today_local
 from app.services.interview_prep import build_interview_prep
@@ -197,7 +197,9 @@ def save_tailored_resume(
             request, db, resume, job, errors=errors, values=form.content_kwargs(), status_code=422
         )
 
+    before = resume_history.capture(resume)
     apply_resume_content(resume, **form.content_kwargs())
+    resume_history.record_if_changed(db, resume, before, note=f"'{job.title}' 공고 맞춤 편집")
     db.commit()
     return RedirectResponse(
         url=f"/analysis/tailor?resume_id={resume_id}&job_id={job_id}&msg=resume_updated",

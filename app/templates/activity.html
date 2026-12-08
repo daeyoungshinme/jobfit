@@ -49,7 +49,7 @@
     <h3>상태별 현황</h3>
     <ul class="rank-list">
       {% for status, count in report.status_counts %}
-      <li><span class="rank-name"><span class="tag tag-status">{{ enum_label("job_status", status) }}</span></span><span class="rank-meta">{{ count }}건</span></li>
+      <li><span class="rank-name">{% if count %}<a href="/jobs?status={{ status }}" title="{{ enum_label('job_status', status) }} 공고 보기">{% endif %}<span class="tag tag-status">{{ enum_label("job_status", status) }}</span>{% if count %}</a>{% endif %}</span><span class="rank-meta">{{ count }}건</span></li>
       {% endfor %}
     </ul>
   </div>

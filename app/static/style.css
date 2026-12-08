@@ -530,6 +530,22 @@ body.is-navigating::after {
   flex-wrap: wrap;
 }
 
+/* 공고 목록 검색·정렬 — 필터 패널과 달리 접히지 않는다. */
+.search-bar { align-items: flex-end; }
+.search-bar label { flex: 1 1 16rem; }
+.search-bar label:has(select) { flex: 0 0 auto; }
+.search-bar input, .search-bar select {
+  width: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: normal;
+  background: var(--card-bg);
+  color: var(--text);
+}
+
 .filter-details > summary {
   font-weight: var(--fw-semibold);
   cursor: pointer;
@@ -997,6 +1013,8 @@ html:not(.js) .theme-toggle { display: none; }
 .timeline-label { font-weight: var(--fw-semibold); }
 .timeline-detail { color: var(--text-muted); }
 .timeline-interview .timeline-label { color: var(--primary); }
+.timeline-actions { margin-left: auto; }
+.timeline-actions .btn-danger { padding: var(--space-1) var(--space-3); font-size: var(--fs-sm); }
 
 /* ==========================================================================
    Footer

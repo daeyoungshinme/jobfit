@@ -37,6 +37,8 @@ FLASH_MESSAGES = {
     "job_application_saved": ("지원 기록이 저장되었습니다.", "success"),
     "job_application_invalid": ("입력한 지원 정보를 확인해주세요.", "error"),
     "job_interview_added": ("면접 일정이 추가되었습니다.", "success"),
+    "job_interview_deleted": ("면접 일정을 삭제했습니다.", "success"),
+    "job_interview_not_found": ("삭제할 면접 일정을 찾지 못했습니다.", "error"),
     "resume_uploaded": ("이력서가 업로드되었습니다.", "success"),
     "resume_created": ("이력서가 등록되었습니다.", "success"),
     "resume_deleted": ("이력서가 삭제되었습니다.", "success"),
@@ -63,6 +65,8 @@ MAX_RESUME_TEXT_MESSAGE = "입력한 내용이 너무 깁니다 (항목당 최�
 
 # 지원 메모·면접 일정 설명 같은 짧은 자유 입력의 상한.
 MAX_NOTE_CHARS = 5_000
+# 공고 목록 검색어 길이 상한 (제목/회사명 부분 일치).
+MAX_SEARCH_CHARS = 100
 
 # 공고 링크로 허용하는 스킴 — javascript:/data: 등은 저장 단계에서 거부한다.
 ALLOWED_URL_SCHEMES = ("http", "https")

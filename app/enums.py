@@ -76,7 +76,7 @@ JOB_STATUS = EnumSet([
     EnumMember("doc_pass", "서류합격", meta={"applied": True, "advanced": True}),
     EnumMember("interview", "면접", meta={"applied": True, "advanced": True, "interviewing": True}),
     EnumMember("offer", "최종합격", meta={"applied": True, "advanced": True}),
-    EnumMember("rejected", "불합격", meta={"applied": True, "advanced": True}),
+    EnumMember("rejected", "불합격", meta={"applied": True, "advanced": True, "closed": True}),
     EnumMember("on_hold", "보류"),
 ])
 JOB_STATUS_DEFAULT = "interest"

@@ -5,6 +5,9 @@
 - `GET /export/backup.json`: every column of every table, for archiving or
   moving to another machine (pairs with the daily startup snapshot in
   `app/backup.py`).
+- `GET /export/interviews.ics` (`?scope=all` 이면 지난 면접 포함) /
+  `GET /export/interviews/{event_id}.ics`: 면접 일정을 캘린더 앱으로
+  (`app/services/calendar_export.py`).
 """
 
 import csv
@@ -12,14 +15,17 @@ import io
 import json
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.enums import APPLY_CHANNEL, EMPLOYMENT_TYPE, EXPERIENCE_LEVEL, JOB_STATUS, POSITION, REMOTE_POLICY
 from app.models import ApplicationEvent, JobPosting, Resume, ResumeVersion
 from app.routers._common import list_all
+from app.services.calendar_export import build_ics, entries_from
+from app.services.dates import today_local
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -102,4 +108,38 @@ def export_backup_json(db: Session = Depends(get_db)):
         json.dumps(payload, ensure_ascii=False, indent=2),
         f"jobfit-backup-{date.today():%Y%m%d}.json",
         "application/json",
+    )
+
+
+_ICS_MEDIA_TYPE = "text/calendar; charset=utf-8"
+INTERVIEW_EVENT_NOT_FOUND = "면접 일정을 찾을 수 없습니다."
+
+
+def _interview_entries(db: Session, request: Request, events):
+    job_ids = {event.job_id for event in events}
+    jobs = db.scalars(select(JobPosting).where(JobPosting.id.in_(job_ids))) if job_ids else []
+    return entries_from(events, {job.id: job for job in jobs}, base_url=str(request.base_url))
+
+
+@router.get("/interviews.ics")
+def export_interviews_ics(request: Request, scope: str = "upcoming", db: Session = Depends(get_db)):
+    """기본은 오늘 이후 면접만 — 지난 일정까지 캘린더에 다시 쌓이지 않도록."""
+    events = list(db.scalars(select(ApplicationEvent).where(ApplicationEvent.kind == "interview")))
+    entries = _interview_entries(db, request, events)
+    if scope != "all":
+        today = today_local()
+        entries = [entry for entry in entries if entry.day >= today]
+    return _attachment(
+        build_ics(entries).encode("utf-8"), f"jobfit-interviews-{date.today():%Y%m%d}.ics", _ICS_MEDIA_TYPE
+    )
+
+
+@router.get("/interviews/{event_id}.ics")
+def export_interview_ics(event_id: int, request: Request, db: Session = Depends(get_db)):
+    event = db.get(ApplicationEvent, event_id)
+    entries = _interview_entries(db, request, [event]) if event and event.kind == "interview" else []
+    if not entries:
+        raise HTTPException(status_code=404, detail=INTERVIEW_EVENT_NOT_FOUND)
+    return _attachment(
+        build_ics(entries).encode("utf-8"), f"jobfit-interview-{entries[0].day:%Y%m%d}.ics", _ICS_MEDIA_TYPE
     )

@@ -115,6 +115,9 @@
   <div class="card">
     <h3>예정된 면접</h3>
     {% if report.upcoming_interviews %}
+    <p class="hint"><a href="/export/interviews.ics" download>캘린더로 내보내기 (.ics)</a>
+      — 구글 캘린더·아웃룩·애플 캘린더에서 가져오면 하루 전 알림이 함께 들어갑니다.
+      <a href="/export/interviews.ics?scope=all" download>지난 면접 포함</a></p>
     <ul class="rank-list">
       {% for r in report.upcoming_interviews %}
       <li>

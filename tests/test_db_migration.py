@@ -117,7 +117,7 @@ def test_migrate_resumes_adds_career_columns_with_typed_defaults(monkeypatch):
         columns = {row[1] for row in conn.execute(text("PRAGMA table_info(resumes)"))}
         assert {"total_years", "target_position"} <= columns
         row = conn.execute(text("SELECT total_years, target_position FROM resumes")).one()
-    assert row[0] == 0  # INTEGER default literal, not the string "0"
+    assert row[0] is None  # 기존 이력서는 경력 미상(NULL)으로 시작
     assert row[1] == ""
 
     # Second run is a no-op.

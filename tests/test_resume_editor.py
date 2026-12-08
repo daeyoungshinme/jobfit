@@ -72,10 +72,18 @@ def test_apply_resume_content_sets_career_meta_on_both_sources():
     assert filed.total_years == 8
 
 
-def test_apply_resume_content_blank_total_years_keeps_stored_value():
+def test_apply_resume_content_omitted_total_years_keeps_stored_value():
+    resume = Resume(label="r", source_type="form", raw_text="old", structured={}, total_years=7)
+    apply_resume_content(resume, career="Python")
+    assert resume.total_years == 7  # 필드를 안 보내면 '변경 없음'
+
+
+def test_apply_resume_content_blank_total_years_means_unknown():
     resume = Resume(label="r", source_type="form", raw_text="old", structured={}, total_years=7)
     apply_resume_content(resume, career="Python", total_years="")
-    assert resume.total_years == 7  # 빈칸은 '변경 없음'
+    assert resume.total_years is None  # 비우면 '미상'
+    apply_resume_content(resume, career="Python", total_years="0")
+    assert resume.total_years == 0  # 0 은 신입 — 미상과 다르다
 
 
 def test_apply_resume_content_clamps_out_of_range_years():

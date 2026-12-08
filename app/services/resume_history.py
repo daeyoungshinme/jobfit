@@ -35,7 +35,12 @@ def capture(resume: Resume) -> dict:
 
 
 def _content(state: dict) -> tuple:
-    return tuple(state[name] or ("" if name != "structured" else {}) for name in _CONTENT_FIELDS)
+    return (
+        state["raw_text"] or "",
+        state["structured"] or {},
+        state["total_years"],  # None(미상)과 0(신입)은 다르다 — 그대로 비교
+        state["target_position"] or "",
+    )
 
 
 def record_if_changed(db, resume: Resume, before: dict, *, note: str) -> ResumeVersion | None:
@@ -47,7 +52,7 @@ def record_if_changed(db, resume: Resume, before: dict, *, note: str) -> ResumeV
         label=before["label"],
         raw_text=before["raw_text"] or "",
         structured=before["structured"],
-        total_years=before["total_years"] or 0,
+        total_years=before["total_years"],
         target_position=before["target_position"] or "",
         note=note[:300],
     )
@@ -141,6 +146,12 @@ def diff_lines(old: str, new: str, *, context: int = 2) -> list[DiffLine]:
     return out
 
 
+def years_label(years: int | None) -> str:
+    if years is None:
+        return "미상"
+    return "신입" if years == 0 else f"{years}년"
+
+
 def _position_label(code: str) -> str:
     return POSITION.label_of(code) if code else "-"
 
@@ -148,8 +159,8 @@ def _position_label(code: str) -> str:
 def meta_changes(version: ResumeVersion, resume: Resume) -> list[tuple[str, str, str]]:
     """원문 밖의 필드 변화 — (항목, 버전 값, 현재 값)."""
     changes = []
-    if (version.total_years or 0) != (resume.total_years or 0):
-        changes.append(("총 경력", f"{version.total_years or 0}년", f"{resume.total_years or 0}년"))
+    if version.total_years != resume.total_years:
+        changes.append(("총 경력", years_label(version.total_years), years_label(resume.total_years)))
     if (version.target_position or "") != (resume.target_position or ""):
         changes.append(("희망 직무", _position_label(version.target_position), _position_label(resume.target_position)))
     return changes

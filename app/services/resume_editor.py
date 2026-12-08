@@ -20,15 +20,25 @@ def compose_form_raw_text(career: str, projects: str, education: str, skills_tex
     return f"[경력]\n{career}\n\n[프로젝트]\n{projects}\n\n[학력]\n{education}\n\n[기술 스택]\n{skills_text}"
 
 
-def _coerce_years(value) -> int | None:
-    """폼의 total_years 입력(문자열/숫자/빈칸) → 0~60 정수. 빈칸이면 None
-    (= '변경 없음', 저장된 값 유지)."""
-    if value is None or (isinstance(value, str) and not value.strip()):
+# _coerce_years 의 '저장된 값 유지' 표시 (None 은 '미상' 이라는 실제 값이라 쓸 수 없다).
+_KEEP = object()
+
+
+def _coerce_years(value):
+    """폼의 total_years 입력 → 저장할 값.
+
+    - 필드가 아예 없으면(None) `_KEEP` — 그 필드를 안 보내는 쓰기 경로가 지우지 않도록.
+    - 빈칸이면 None — 사용자가 비웠다 = 경력 미상.
+    - 숫자면 0~60 으로 자른 정수 (0 = 신입). 해석 불가면 `_KEEP`.
+    """
+    if value is None:
+        return _KEEP
+    if isinstance(value, str) and not value.strip():
         return None
     try:
         return max(0, min(int(str(value).strip()), 60))
     except (TypeError, ValueError):
-        return None
+        return _KEEP
 
 
 def validate_resume_content(
@@ -79,15 +89,15 @@ def apply_resume_content(
     projects: str = "",
     education: str = "",
     skills_text: str = "",
-    total_years: str = "",
+    total_years: str | None = None,
     target_position: str = "",
 ) -> None:
     """Write edited content onto `resume` and re-extract its skills. Caller commits.
 
     File-source résumés edit `raw_text` directly; form-source résumés recompose
     it from the structured fields. `total_years` / `target_position` apply to
-    both sources (career-axis matching); a blank `total_years` keeps the stored
-    value so a form that omits the field can't wipe it.
+    both sources (career-axis matching). `total_years`: omitted (None) keeps the
+    stored value, blank means 미상(None), a number sets it — see `_coerce_years`.
     """
     if resume.source_type == "file":
         resume.raw_text = raw_text
@@ -96,7 +106,7 @@ def apply_resume_content(
         resume.structured = _form_structured(career, projects, education, skills_text)
     resume.extracted_skills = extract_skill_names(resume.raw_text)
     years = _coerce_years(total_years)
-    if years is not None:
+    if years is not _KEEP:
         resume.total_years = years
     if target_position is not None:
         resume.target_position = (target_position or "").strip()

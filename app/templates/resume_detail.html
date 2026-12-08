@@ -8,6 +8,8 @@
 {{ breadcrumb([("이력서", "/resumes"), (resume.label, None)]) }}
 <h1>{{ resume.label }}</h1>
 <p class="meta">{{ "파일 업로드" if resume.source_type == "file" else "직접 입력" }}
+  · 총 경력 {% if resume.total_years is none %}<a href="/resumes/{{ resume.id }}/edit#cm-total-years" title="입력하면 매칭의 경력 적합도를 계산합니다">미상</a>{% elif resume.total_years == 0 %}신입{% else %}{{ resume.total_years }}년{% endif %}
+  {% if resume.target_position %}· 목표 직무 {{ enum_label("position", resume.target_position) }}{% endif %}
   · 마지막 수정 {{ resume.updated_at | local_date }}</p>
 
 <div class="card">

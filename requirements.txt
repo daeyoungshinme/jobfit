@@ -1,3 +1,6 @@
+# Transitive deps pinned to locally verified versions (guards filterwarnings=error).
+# To refresh: pip install -U <pkg>, run pytest, then: pip freeze > constraints.txt
+-c constraints.txt
 fastapi==0.115.14
 uvicorn[standard]==0.30.6
 sqlalchemy==2.0.35

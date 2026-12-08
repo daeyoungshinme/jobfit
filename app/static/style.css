@@ -942,6 +942,20 @@ html:not(.js) .theme-toggle { display: none; }
 .form-error-banner ul { margin: var(--space-2) 0 0; padding-left: 1.2em; }
 .form-error-banner a { color: var(--danger); }
 
+/* 중복 공고 경고 (등록 폼) / 안내 (공고 상세) — 오류가 아니라 확인 요청이라 경고색. */
+.form-warning-banner, .duplicate-notice {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--warning);
+  border: 1px solid var(--warning-border);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+.form-warning-banner p, .duplicate-notice p { margin: var(--space-2) 0 0; }
+.duplicate-list { margin: var(--space-2) 0 0; padding-left: 1.2em; }
+.duplicate-list li { margin: var(--space-1) 0; }
+
 .field-error {
   border-color: var(--danger) !important;
 }

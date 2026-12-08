@@ -1,0 +1,14 @@
+{# 중복(으로 보이는) 공고 목록 — 공고 등록 경고와 공고 상세 안내가 함께 쓴다.
+   duplicates: duplicate_detector.DuplicateMatch 리스트. #}
+{% macro duplicate_list(duplicates) %}
+<ul class="duplicate-list">
+  {% for d in duplicates %}
+  <li>
+    <a href="/jobs/{{ d.job.id }}">{{ d.job.title }}</a>
+    {% if d.job.company %}<span class="meta">· {{ d.job.company }}</span>{% endif %}
+    <span class="tag tag-source">{{ d.label }}</span>
+    {% if d.job.status %}<span class="tag tag-status">{{ enum_label("job_status", d.job.status) }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}

@@ -61,7 +61,7 @@ _JOB_POSTING_NEW_COLUMNS = [
 
 # Same pattern as _JOB_POSTING_NEW_COLUMNS, for the `resumes` table.
 _RESUME_NEW_COLUMNS: list[tuple[str, str, str]] = [
-    ("total_years", "INTEGER", "0"),
+    ("total_years", "INTEGER", "NULL"),  # NULL = 경력 미상
     ("target_position", "VARCHAR(50)", "''"),
 ]
 
@@ -225,8 +225,11 @@ def _backfill_resume_career() -> None:
         for resume_id in ids:
             resume = session.get(Resume, resume_id)
             try:
-                if not resume.total_years:
-                    resume.total_years = guess_total_years(resume.raw_text) or 0
+                # 미상(None)만 채운다 — 0 은 '신입' 이라는 값이다.
+                if resume.total_years is None:
+                    guessed = guess_total_years(resume.raw_text)
+                    if guessed is not None:
+                        resume.total_years = guessed
                 if not resume.target_position:
                     resume.target_position = guess_position_code(resume.label, resume.raw_text)
                 session.commit()
@@ -295,6 +298,61 @@ def _reapply_analysis_rules() -> None:
         session.close()
 
 
+def _relax_not_null(table_name: str, column: str) -> None:
+    """`column` 이 NOT NULL 로 만들어진 테이블을 현재 모델 정의로 다시 만든다.
+
+    SQLite 는 제약을 ALTER 로 바꿀 수 없어 표준 절차(이름 바꾸기 → 새로 만들기 →
+    공통 컬럼 복사 → 옛 테이블 삭제)를 쓴다. 이미 NULL 허용이면 아무것도 안 한다.
+    옛 테이블에만 있는 컬럼은 버려진다(모델이 매핑하지 않는 컬럼).
+    """
+    from app.db import Base
+
+    with db.engine.begin() as conn:
+        info = list(conn.execute(text(f"PRAGMA table_info({table_name})")))
+        if not any(row[1] == column and row[3] for row in info):
+            return
+        old = f"{table_name}__old"
+        conn.execute(text(f"ALTER TABLE {table_name} RENAME TO {old}"))
+        # 인덱스는 이름째 옛 테이블을 따라가므로, 새 테이블이 같은 이름으로 만들기 전에 지운다.
+        indexes = conn.execute(text(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = :t AND sql IS NOT NULL"
+        ), {"t": old})
+        for (index_name,) in list(indexes):
+            conn.execute(text(f'DROP INDEX "{index_name}"'))
+        table = Base.metadata.tables[table_name]
+        table.create(conn)
+        shared = [c.name for c in table.columns if c.name in {row[1] for row in info}]
+        cols = ", ".join(f'"{name}"' for name in shared)
+        conn.execute(text(f"INSERT INTO {table_name} ({cols}) SELECT {cols} FROM {old}"))
+        conn.execute(text(f"DROP TABLE {old}"))
+
+
+def _mark_unknown_total_years() -> None:
+    """total_years 가 NULL 을 허용하기 전의 0 은 '신입' 이 아니라 '못 찾음' 이었을 수 있다.
+    원문에서 경력 연차를 못 찾고 "신입" 언급도 없는 이력서의 0 만 미상(NULL)으로 돌린다
+    — 사용자가 신입이라 0 을 넣었다면 원문에 대개 "신입" 이 있다."""
+    from sqlalchemy import select
+
+    from app.models import Resume
+    from app.services.profile_exporter import guess_total_years
+
+    session = db.SessionLocal()
+    try:
+        for resume in session.scalars(select(Resume).where(Resume.total_years == 0)):
+            raw = resume.raw_text or ""
+            if guess_total_years(raw) is None and "신입" not in raw:
+                # Core UPDATE — 사용자 편집이 아니므로 updated_at 을 건드리지 않는다.
+                table = Resume.__table__
+                session.execute(
+                    table.update().where(table.c.id == resume.id)
+                    # Core UPDATE 에도 onupdate 가 붙으므로 updated_at 을 현재 값으로 고정한다.
+                    .values(total_years=None, updated_at=table.c.updated_at)
+                )
+        session.commit()
+    finally:
+        session.close()
+
+
 def _run_data_migrations() -> None:
     """One-off data migrations, each guarded by its own schema_meta flag so it
     runs exactly once per database. Add a new step as another
@@ -319,6 +377,13 @@ def _run_data_migrations() -> None:
     if _get_meta("job_updated_at_backfilled") != "done":
         _backfill_updated_at()
         _set_meta("job_updated_at_backfilled", "done")
+    # 경력 미상(NULL) 도입 — 새로 만든 DB 는 NOT NULL 로 생성됐을 수 있어 먼저 완화한다.
+    # 아래 경력 백필이 미상(None)을 쓸 수 있어야 하므로 그보다 먼저 돈다.
+    if _get_meta("resume_total_years_nullable") != "done":
+        _relax_not_null("resumes", "total_years")
+        _relax_not_null("resume_versions", "total_years")
+        _mark_unknown_total_years()
+        _set_meta("resume_total_years_nullable", "done")
     if _get_meta("resume_career_backfilled") != "done":
         _backfill_resume_career()
         _set_meta("resume_career_backfilled", "done")

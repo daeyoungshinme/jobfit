@@ -37,7 +37,9 @@ class="{{ 'field-error' if error }}"{% if error %} aria-invalid="true" aria-desc
 <div class="card form-card">
   <h3>경력 정보 <span class="hint-inline">(매칭 점수의 경력 적합도 축에 사용)</span></h3>
   <label for="cm-total-years">총 경력 (년)
-    <input type="number" name="total_years" id="cm-total-years" min="0" max="60" step="1" value="{{ total_years if total_years is not none else '' }}" placeholder="예: 3 (신입은 0)">
+    <input type="number" name="total_years" id="cm-total-years" min="0" max="60" step="1" value="{{ total_years if total_years is not none else '' }}" placeholder="모르면 비워 두세요 (신입은 0)"
+      aria-describedby="cm-total-years-hint">
+    <span class="hint-inline" id="cm-total-years-hint">비워 두면 <strong>미상</strong>으로 저장되어 경력 적합도를 계산하지 않습니다. 신입은 0을 입력하세요.</span>
   </label>
   <label for="cm-target-position">목표 직무
     <select name="target_position" id="cm-target-position">

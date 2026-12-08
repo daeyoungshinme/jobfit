@@ -63,7 +63,8 @@ class ResumeContentForm:
         projects: str = Form(""),
         education: str = Form(""),
         skills_text: str = Form(""),
-        total_years: str = Form(""),
+        # None = 폼에 필드 자체가 없음(저장된 값 유지), "" = 비움(경력 미상).
+        total_years: str | None = Form(None),
         target_position: str = Form(""),
     ):
         self.label = label

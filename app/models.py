@@ -86,9 +86,10 @@ class Resume(Base):
     raw_text: Mapped[str] = mapped_column(Text)
     structured: Mapped[dict] = mapped_column(JSON, default=dict)
     extracted_skills: Mapped[list] = mapped_column(JSON, default=list)
-    # 경력 축 매칭용. total_years 는 총 경력 연차, target_position 은 POSITION 코드.
-    # job_parser/profile_exporter 추측으로 백필되고 이력서 폼에서 수정 가능.
-    total_years: Mapped[int] = mapped_column(Integer, default=0)
+    # 경력 축 매칭용. total_years 는 총 경력 연차 — None = 미상(경력 적합도 축 제외),
+    # 0 = 신입. target_position 은 POSITION 코드. profile_exporter 추측으로 채워지고
+    # 이력서 폼에서 수정 가능.
+    total_years: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     target_position: Mapped[str] = mapped_column(String(50), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
@@ -108,7 +109,7 @@ class ResumeVersion(Base):
     label: Mapped[str] = mapped_column(String(200), default="")
     raw_text: Mapped[str] = mapped_column(Text, default="")
     structured: Mapped[dict] = mapped_column(JSON, default=dict)
-    total_years: Mapped[int] = mapped_column(Integer, default=0)
+    total_years: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     target_position: Mapped[str] = mapped_column(String(50), default="")
     # 무엇 때문에 바뀌었는지 ("편집", "OO 공고 맞춤 편집", "버전 복원").
     note: Mapped[str] = mapped_column(String(300), default="")

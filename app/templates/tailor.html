@@ -63,7 +63,7 @@
       {% else %}
       {{ resume_fields(values=structured, errors=errors) }}
       {% endif %}
-      {{ career_meta_fields(values.total_years or resume.total_years, values.target_position or resume.target_position) }}
+      {{ career_meta_fields(values.total_years if values.total_years is defined and values.total_years is not none else resume.total_years, values.target_position or resume.target_position) }}
       <button type="submit" class="btn-primary">저장하고 매칭 다시 계산</button>
     </form>
   </div>

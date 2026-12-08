@@ -96,12 +96,18 @@ def _score_axis(
     return exact, related, missing, (total / denom if denom else 1.0)
 
 
-def experience_fit(total_years: int, job_experience: str) -> tuple[float | None, str]:
-    """(적합도 0~1, 설명 문자열). 축이 적용되지 않으면 (None, "")."""
+def experience_fit(total_years: int | None, job_experience: str) -> tuple[float | None, str]:
+    """(적합도 0~1, 설명 문자열). 공고에 경력 조건이 없으면 (None, "").
+
+    이력서 경력이 미상(None)이면 적합도는 None(점수에 반영 안 함)이되 설명은
+    남겨 화면이 "경력을 입력하면 계산됩니다" 를 안내할 수 있게 한다. 0 은 신입이다.
+    """
     bounds = parse_experience_bounds(job_experience)
     if bounds is None:
         return None, ""
     lo, hi = bounds
+    if total_years is None:
+        return None, f"이력서 경력 미상 · 요구 {describe_bounds(lo, hi)}"
     detail = f"보유 {total_years}년 · 요구 {describe_bounds(lo, hi)}"
     if total_years < lo:
         gap = lo - total_years
@@ -182,7 +188,7 @@ def compute_match(
     pos_fit, pos_detail = (None, "")
     if resume is not None:
         exp_fit, exp_detail = experience_fit(
-            getattr(resume, "total_years", 0) or 0, job.experience_level or ""
+            getattr(resume, "total_years", None), job.experience_level or ""
         )
         pos_fit, pos_detail = position_fit(
             getattr(resume, "target_position", "") or "", job.position or ""

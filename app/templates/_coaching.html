@@ -16,7 +16,11 @@
   <span class="hint">{{ NO_SKILL_DATA_REASON }}</span>
   {% endif %}
   {% if match.experience_detail %}
+  {% if match.experience_fit is not none %}
   <p class="hint-inline">경력 적합도 {{ (match.experience_fit * 100)|round|int }}% <span class="meta">({{ match.experience_detail }})</span></p>
+  {% else %}
+  <p class="hint-inline">경력 적합도 계산 안 함 <span class="meta">({{ match.experience_detail }} — 이력서에 총 경력을 입력하면 계산합니다)</span></p>
+  {% endif %}
   {% endif %}
   {% if match.position_detail %}
   <p class="hint-inline">직무 적합도 {{ (match.position_fit * 100)|round|int }}% <span class="meta">({{ match.position_detail }})</span></p>

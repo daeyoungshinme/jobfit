@@ -65,6 +65,10 @@
   {% endif %}
 </p>
 {% else %}
+{% if selected_resume.total_years is none %}
+<p class="hint">이력서의 총 경력이 <strong>미상</strong>이라 경력 적합도는 계산하지 않았습니다.
+  <a href="/resumes/{{ selected_resume.id }}/edit#cm-total-years">총 경력 입력하기</a> (신입은 0)</p>
+{% endif %}
 {% if closed_count and not include_closed %}
 <p class="hint">불합격이거나 지원 전에 마감된 공고 {{ closed_count }}개는 숨겼습니다.
   <a href="?{{ base_qs }}&include_closed=1">포함해서 보기</a></p>
@@ -107,7 +111,7 @@
         {% if m.has_skill_data %}
         {{ score_bar(m.score) }}
         {{ m.score }}점
-        {% if m.experience_detail %}<br><span class="hint-inline">경력 {{ (m.experience_fit * 100)|round|int }}% · {{ m.experience_detail }}</span>{% endif %}
+        {% if m.experience_detail %}<br><span class="hint-inline">{% if m.experience_fit is not none %}경력 {{ (m.experience_fit * 100)|round|int }}% · {% endif %}{{ m.experience_detail }}</span>{% endif %}
         {% if m.position_detail %}<br><span class="hint-inline">직무 {{ (m.position_fit * 100)|round|int }}% · {{ m.position_detail }}</span>{% endif %}
         {% else %}
         <span class="hint-inline">{{ NO_SKILL_DATA }}</span>

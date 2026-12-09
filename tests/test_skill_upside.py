@@ -128,3 +128,75 @@ def test_dashboard_upside_follows_closed_filter(client, job_factory, resume_fact
     assert "<strong>Kafka</strong>" not in html
     html = client.get(f"/analysis/dashboard?resume_id={resume.id}&include_closed=1").text
     assert "<strong>Kafka</strong>" in html
+
+
+def _brute_force(resume_skills, jobs, **kwargs):
+    """최적화 전 방식: 모든 후보 × 모든 공고를 다시 계산한 (스킬 → 지표) 기준값."""
+    def match(skills, job):
+        return compute_match(skills, job, **kwargs)
+
+    baseline = [(job, match(resume_skills, job)) for job in jobs]
+    baseline = [(job, m) for job, m in baseline if m.has_skill_data]
+    expected = {}
+    for skill in sorted({s for _, m in baseline for s in (*m.missing_required, *m.missing_preferred)}):
+        gains, completes = [], 0
+        for job, before in baseline:
+            after = match([*resume_skills, skill], job)
+            if before.missing_required and not after.missing_required:
+                completes += 1
+            gain = round(after.score - before.score, 1)
+            if gain > 0:
+                gains.append(gain)
+        if gains:
+            expected[skill] = (round(sum(gains), 1), len(gains), completes)
+    return expected
+
+
+def test_affected_jobs_only_gives_same_result_as_full_recompute(job_factory):
+    # implies(Django→Python, NestJS→Node.js), related(Java↔Kotlin, JS↔TS),
+    # generic(인프라), 스킬 없는 공고, 경력·직무 축까지 섞는다.
+    specs = [
+        (["Python", "Django"], ["Docker"]),
+        (["Java", "Spring Boot"], ["Kotlin", "JPA"]),
+        (["Kotlin"], ["Kafka", "인프라"]),
+        (["TypeScript", "React"], ["Next.js"]),
+        (["JavaScript", "Node.js"], ["NestJS"]),
+        (["Go", "Kubernetes"], ["Helm", "Python"]),
+        (["인프라"], []),
+        ([], []),
+        (["Selenium"], ["Playwright", "Python"]),
+    ]
+    jobs = [
+        job_factory(title=f"J{i}", required_skills=req, preferred_skills=pref, experience_level="3to5", position="backend")
+        for i, (req, pref) in enumerate(specs)
+    ]
+    kwargs = dict(
+        config=MatchConfig(axes_weight=0.25),
+        skill_weights={"Kafka": 2.0, "Kotlin": 1.5, "Next.js": 0.5},
+        resume=SimpleNamespace(total_years=2, target_position="frontend"),
+    )
+    for resume_skills in ([], ["JavaScript"], ["Java", "Playwright"], ["Flask"]):
+        got = {u.skill: (u.total_gain, u.improved_jobs, u.completes_required)
+               for u in skill_upside(resume_skills, jobs, limit=1000, **kwargs)}
+        assert got == _brute_force(resume_skills, jobs, **kwargs), resume_skills
+
+
+def test_recomputes_only_jobs_that_need_the_skill(job_factory, monkeypatch):
+    import app.services.skill_upside as module
+
+    jobs = [job_factory(title=f"J{i}", required_skills=["Python", f"Skill{i}"]) for i in range(5)]
+    jobs.append(job_factory(title="K", required_skills=["Python", "Kafka"]))
+    calls = []
+    real = module.compute_match
+
+    def counting(skills, job, **kw):
+        calls.append(job.id)
+        return real(skills, job, **kw)
+
+    monkeypatch.setattr(module, "compute_match", counting)
+    upsides = skill_upside(["Python"], jobs, limit=10)
+
+    # SkillN 은 사전에 없지만 공고에 저장된 스킬이라 후보가 된다.
+    # 기준 점수 6회 + 후보 6개 각각 자기 공고 1회 = 12회 (전 공고 재계산이면 6 + 36).
+    assert len(calls) == 12
+    assert {u.skill for u in upsides} == {"Kafka", *(f"Skill{i}" for i in range(5))}

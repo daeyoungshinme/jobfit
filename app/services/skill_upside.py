@@ -8,13 +8,23 @@
 후보는 스킬 데이터가 있는 공고들에서 '부족한 필수/우대 스킬'로 나온 것 전체.
 정렬은 공고별 점수 상승의 합(많은 공고에서 조금씩 + 한 공고에서 크게를 같이 잰다),
 동점이면 필수 요건을 완성시키는 공고 수, 그다음 이름순.
+
+성능: 스킬 하나를 더해 점수가 바뀔 수 있는 공고는 그 스킬(+ `implies` 로 함께
+생기는 스킬)이나 그 대체 스킬을 요구하는 공고뿐이다. 경력·직무 축은 스킬과 무관.
+그래서 후보마다 '영향 스킬 집합'을 요구하는 공고만 다시 계산하고(역색인),
+나머지는 상승 0 으로 둔다 — 결과는 전 공고 재계산과 같다.
 """
 
 from dataclasses import dataclass
 
 from app.models import JobPosting
 from app.services.matcher import DEFAULT_CONFIG, MatchConfig, compute_match
-from app.services.skill_extractor import skill_category_map
+from app.services.skill_extractor import (
+    generic_skill_names,
+    implied_skill_map,
+    related_skill_map,
+    skill_category_map,
+)
 
 
 @dataclass(frozen=True)
@@ -50,15 +60,28 @@ def skill_upside(
     baseline = [(job, m) for job, m in baseline if m.has_skill_data]
     candidates = sorted({s for _, m in baseline for s in (*m.missing_required, *m.missing_preferred)})
     categories = skill_category_map()
+    implied = implied_skill_map()
+    related = related_skill_map()
+
+    # 스킬 → 그 스킬을 필수/우대로 요구하는 baseline 인덱스 (역색인).
+    generic = generic_skill_names()
+    jobs_needing: dict[str, set[int]] = {}
+    for index, (job, _) in enumerate(baseline):
+        for name in (*(job.required_skills or []), *(job.preferred_skills or [])):
+            if name not in generic:
+                jobs_needing.setdefault(name, set()).add(index)
 
     results: list[SkillUpside] = []
     for skill in candidates:
         trial_skills = [*resume_skills, skill]
         gains: list[tuple[float, JobPosting, float, float]] = []
-        required_in = completes = 0
-        for job, before in baseline:
-            if skill in before.missing_required:
-                required_in += 1
+        required_in = sum(1 for _, before in baseline if skill in before.missing_required)
+        completes = 0
+        gained = {skill, *implied.get(skill, ())}
+        touched = set(gained).union(*(related.get(name, ()) for name in gained))
+        affected = sorted(set().union(*(jobs_needing.get(name, ()) for name in touched)))
+        for index in affected:
+            job, before = baseline[index]
             after = match(trial_skills, job)
             if before.missing_required and not after.missing_required:
                 completes += 1

@@ -81,6 +81,10 @@ UPLOAD_NO_TEXT_MESSAGE = (
 MAX_RAW_TEXT_CHARS = 50_000
 MAX_RAW_TEXT_MESSAGE = "공고 원문이 너무 깁니다 (최대 5만 자)."
 MAX_RESUME_TEXT_MESSAGE = "입력한 내용이 너무 깁니다 (항목당 최대 5만 자)."
+UPLOAD_TEXT_TOO_LONG_MESSAGE = (
+    "파일에서 읽은 글자가 너무 많습니다 (최대 5만 자). 포트폴리오·첨부 자료를 뺀 이력서 본문만 담아 올리거나 "
+    "'직접 입력'으로 등록해주세요."
+)
 
 # 지원 메모·면접 일정 설명 같은 짧은 자유 입력의 상한.
 MAX_NOTE_CHARS = 5_000

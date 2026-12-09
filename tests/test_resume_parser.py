@@ -78,3 +78,48 @@ def test_extract_corrupt_pdf_raises_value_error():
 def test_extract_corrupt_docx_raises_value_error():
     with pytest.raises(ValueError):
         extract_text_from_upload("resume.docx", b"not a real docx")
+
+
+def _docx_bytes(document) -> bytes:
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+def test_docx_tables_keep_document_order_and_merged_cells_once():
+    # 한국어 이력서 양식은 표 기반 — 표가 문단 뒤로 밀리거나 병합 셀이 반복되면
+    # 섹션 인식이 틀어진다.
+    document = Document()
+    document.add_paragraph("홍길동 이력서")
+    table = document.add_table(rows=3, cols=3)
+    table.cell(0, 0).merge(table.cell(0, 2)).text = "경력사항"  # 가로 병합
+    table.cell(1, 0).text = "A사"
+    table.cell(1, 1).text = "백엔드"
+    table.cell(1, 2).text = "Python, Kafka"
+    table.cell(1, 0).merge(table.cell(2, 0))  # 세로 병합
+    table.cell(2, 1).text = "데이터"
+    table.cell(2, 2).add_table(rows=1, cols=1).cell(0, 0).text = "중첩 표: Docker"
+    document.add_paragraph("자기소개")
+    document.add_paragraph("성장하는 개발자입니다")
+
+    text = extract_text_from_upload("resume.docx", _docx_bytes(document))
+
+    assert text.split("\n") == [
+        "홍길동 이력서", "경력사항", "A사", "백엔드", "Python, Kafka", "데이터", "중첩 표: Docker",
+        "자기소개", "성장하는 개발자입니다",
+    ]
+
+
+def test_docx_content_control_text_is_read():
+    from docx.oxml import parse_xml
+
+    document = Document()
+    document.add_paragraph("앞 문단")
+    w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    sdt = parse_xml(
+        f'<w:sdt xmlns:w="{w}"><w:sdtContent><w:p><w:r><w:t>양식 칸: Kotlin</w:t></w:r></w:p>'
+        "</w:sdtContent></w:sdt>"
+    )
+    document.element.body.insert(1, sdt)  # 앞 문단 바로 뒤
+    text = extract_text_from_upload("resume.docx", _docx_bytes(document))
+    assert text.split("\n")[:2] == ["앞 문단", "양식 칸: Kotlin"]

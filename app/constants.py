@@ -96,6 +96,9 @@ JOB_URL_INVALID_MESSAGE = "공고 링크는 http:// 또는 https:// 로 시작�
 # 지원완료 후 이 일수가 지나도록 상태 변화가 없으면 "무응답 경과"로 분류한다.
 STALE_AFTER_DAYS = 14
 
+# 대시보드 '보완하면 점수가 가장 오르는 스킬' 추천 개수.
+SKILL_UPSIDE_TOP_N = 5
+
 RESUME_MIN_LENGTH = 300
 RESUME_MIN_ACTION_VERB_HITS = 3
 RESUME_MIN_QUANT_HITS = 3

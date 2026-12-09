@@ -1,5 +1,6 @@
 from app.models import JobPosting
 from app.schemas import CategoryGap, CoachingResult, CoachingSuggestion
+from app.services.korean import josa
 from app.services.matcher import compute_match
 from app.services.resume_reviewer import review_resume
 from app.services.skill_extractor import skill_category_map
@@ -68,7 +69,7 @@ def _build_suggestions(gaps: list[CategoryGap], owned_by_category: dict[str, lis
             names = ", ".join(gap.required_missing)
             if owned:
                 detail = (
-                    f"이력서에 같은 영역({', '.join(owned)}) 경험이 있습니다. {names}과(와) 관련된 프로젝트가 있다면 "
+                    f"이력서에 같은 영역({', '.join(owned)}) 경험이 있습니다. {josa(names, '과(와)')} 관련된 프로젝트가 있다면 "
                     "'기술 스택'과 프로젝트 설명에 구체적으로 명시하세요."
                 )
             else:

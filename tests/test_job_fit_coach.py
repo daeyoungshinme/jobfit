@@ -47,3 +47,13 @@ def test_build_coaching_includes_general_resume_review(make_job):
     assert result.general_review
     assert all(isinstance(s, CoachingSuggestion) for s in result.general_review)
     assert any(s.status == "warning" for s in result.general_review)
+
+
+
+def test_same_area_suggestion_uses_matching_particle(make_job):
+    # "Kubernetes과(와)" 대신 받침에 맞는 조사를 쓴다.
+    result = build_coaching(["AWS", "Redis"], make_job(1, "테스트 공고", ["Kubernetes", "MySQL"], []))
+    details = " ".join(s.detail for s in result.suggestions)
+    assert "Kubernetes와 관련된" in details
+    assert "MySQL과 관련된" in details
+    assert "(와)" not in details

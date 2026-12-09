@@ -3,7 +3,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.constants import STALE_AFTER_DAYS
+from app.constants import SKILL_UPSIDE_TOP_N, STALE_AFTER_DAYS
 from app.db import get_db
 from app.models import JobPosting, Resume
 from app.routers._common import ResumeContentForm, list_all, load_resume_and_job, market_skill_weights
@@ -17,6 +17,7 @@ from app.services.matcher import MatchConfig, rank_matches, skill_ranking
 from app.services.profile_exporter import build_platform_profiles
 from app.services.resume_editor import apply_resume_content, validate_resume_content
 from app.services.resume_sections import detect_sections
+from app.services.skill_upside import skill_upside
 from app.templates import templates
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
@@ -44,6 +45,7 @@ def dashboard(
     match_jobs = jobs if include_closed else [job for job in jobs if not is_closed_job(job, today=today)]
 
     matches = []
+    upsides = []
     selected_resume = None
     if resume_id:
         selected_resume = db.get(Resume, resume_id)
@@ -52,11 +54,15 @@ def dashboard(
             # 공고 기준 — 코칭/면접 화면과 같은 점수), ?axes=1 이면 경력·직무 적합도
             # 축을 최종 점수에 섞는다 (기본값은 투명 노출만).
             config = MatchConfig(axes_weight=0.25) if axes else MatchConfig()
+            weights = market_skill_weights(db)
+            resume_skills = selected_resume.extracted_skills or []
             matches = rank_matches(
-                selected_resume.extracted_skills or [], match_jobs,
-                config=config,
-                skill_weights=market_skill_weights(db),
-                resume=selected_resume,
+                resume_skills, match_jobs, config=config, skill_weights=weights, resume=selected_resume,
+            )
+            # 표와 같은 공고·같은 점수 설정으로 "이 스킬 하나를 채우면" 을 다시 계산한다.
+            upsides = skill_upside(
+                resume_skills, match_jobs, config=config, skill_weights=weights,
+                resume=selected_resume, limit=SKILL_UPSIDE_TOP_N,
             )
 
     return templates.TemplateResponse(
@@ -70,6 +76,7 @@ def dashboard(
             "include_closed": bool(include_closed),
             "closed_count": closed_count,
             "matches": matches,
+            "upsides": upsides,
             "ranking": ranking,
             "job_count": len(jobs),
         },

@@ -204,7 +204,8 @@ def test_score_is_identical_across_dashboard_coach_tailor_interview(client, job_
 
     def dashboard_score(extra=""):
         html = client.get(f"/analysis/dashboard?resume_id={resume.id}{extra}").text
-        row = html[html.index("대상 공고"):]
+        table = html[html.index("<table"):]  # 위의 스킬 보완 추천 카드도 공고 제목을 링크한다
+        row = table[table.index("대상 공고"):]
         return aria_score(row)
 
     assert coach == tailor == interview == dashboard_score() == dashboard_score("&position=backend")

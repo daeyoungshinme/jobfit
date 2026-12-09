@@ -667,6 +667,14 @@ body.is-navigating::after {
 .rank-list li:last-child { border-bottom: none; }
 .rank-list .rank-meta { color: var(--text-muted); white-space: nowrap; }
 
+/* 대시보드 스킬 보완 추천 */
+.upside-list { margin: var(--space-3) 0 0; padding-left: 1.4em; }
+.upside-list li { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.upside-list li:last-child { border-bottom: none; }
+.upside-list .hint-inline { display: block; margin: var(--space-1) 0 0; }
+.upside-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.upside-gain { margin-left: auto; font-weight: var(--fw-semibold); color: var(--success-text); white-space: nowrap; }
+
 .data-table tr.row-muted td,
 .data-table tr.row-muted td a { color: var(--text-muted); }
 

@@ -131,3 +131,78 @@ def test_questions_are_deduped_within_group():
     role_fit = _group(prep, "직무 적합성")
     texts = [q.question for q in role_fit.questions]
     assert len(texts) == len(set(texts))
+
+
+# --- 문장 틀 다양화 · 조사 처리 ----------------------------------------------------
+
+_MARKERS = ("을(를)", "이(가)", "은(는)", "과(와)", "으로(로)", "이나(나)")
+
+
+def _all_questions(prep):
+    return [q.question for g in prep.groups for q in g.questions]
+
+
+def test_same_category_skills_get_different_question_frames():
+    # Django·Flask·FastAPI 는 모두 프레임워크 — 같은 틀("…의 요청 처리 흐름")이 반복되면 안 된다.
+    resume = _make_resume(skills=["Django", "Flask", "FastAPI"])
+    tech = _group(build_interview_prep(resume, None), "기술 심화")
+    frames = {q.question.replace(skill, "{skill}") for q, skill in zip(tech.questions, ["Django", "Flask", "FastAPI"], strict=True)}
+    assert len(frames) == 3
+
+
+def test_same_inputs_give_same_questions_and_other_jobs_vary():
+    resume = _make_resume(skills=["Python", "Kafka"], projects="결제 시스템 개발")
+    resume.id = 7
+    first = _all_questions(build_interview_prep(resume, _make_job(required=["Python", "Kafka"], main_tasks="- 결제 시스템 개발")))
+    again = _all_questions(build_interview_prep(resume, _make_job(required=["Python", "Kafka"], main_tasks="- 결제 시스템 개발")))
+    assert first == again  # 다시 열어도(인쇄해도) 같은 질문
+
+    other_job = _make_job(required=["Python", "Kafka"], main_tasks="- 결제 시스템 개발")
+    other_job.id = 2
+    assert _all_questions(build_interview_prep(resume, other_job)) != first
+
+
+def test_behavioral_questions_rotate_through_the_pool():
+    seen = set()
+    for job_id in range(1, 10):
+        job = _make_job(required=["Python"])
+        job.id = job_id
+        group = _group(build_interview_prep(_make_resume(skills=["Python"]), job), "인성·행동")
+        common = [q.question for q in group.questions if "공통 질문" in q.rationale]
+        assert len(common) == 4
+        seen.update(common)
+    assert len(seen) > 4
+
+
+def test_no_particle_markers_left_in_questions_or_topics():
+    for job_id in range(1, 6):
+        job = _make_job(
+            required=["Python", "MySQL", "Kubernetes"], preferred=["Kafka"],
+            main_tasks="- 정산 배치 운영\n- 결제 API 개발\n- 데이터 파이프라인 구축",
+        )
+        job.id = job_id
+        resume = _make_resume(skills=["Python", "Django", "Git"], projects="주문 시스템 개편\n\n검색 고도화")
+        prep = build_interview_prep(resume, job)
+        texts = _all_questions(prep) + [t.detail for t in prep.study_topics]
+        for text in texts:
+            assert not any(marker in text for marker in _MARKERS), text
+
+
+def test_particles_follow_the_preceding_word():
+    resume = _make_resume(skills=["Python"])
+    found = set()
+    for job_id in range(1, 4):  # 주요 업무 틀 3종을 모두 거친다
+        job = _make_job(required=["Python"], main_tasks="- 정산 배치 운영")
+        job.id = job_id
+        found.update(q.question for q in _group(build_interview_prep(resume, job), "직무 적합성").questions)
+    assert any('"정산 배치 운영"이 있습니다' in q for q in found)
+    assert any('"정산 배치 운영"과 비슷한' in q for q in found)
+
+
+def test_gap_question_mentions_owned_related_skill():
+    job = _make_job(required=["Django"])
+    gap = _group(build_interview_prep(_make_resume(skills=["Flask"]), job), "갭 대응")
+    question = gap.questions[0]
+    assert "Django 대신 Flask 경험이 있습니다" in question.question
+    assert "Django로 옮겨 갈 때" in question.question
+    assert "비슷한 스킬" in question.rationale

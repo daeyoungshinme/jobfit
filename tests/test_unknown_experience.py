@@ -58,7 +58,7 @@ def _created(db_session, label="새 이력서"):
 
 
 def test_new_form_resume_without_years_is_unknown(client, db_session):
-    client.post("/resumes/form", data=_form(total_years=""))
+    client.post("/resumes/form", data=_form(total_years="", total_years_shown="1"))
     assert _created(db_session).total_years is None
 
 
@@ -73,9 +73,29 @@ def test_edit_blank_years_clears_to_unknown_and_omitted_keeps(client, db_session
     db_session.expire_all()
     assert db_session.get(Resume, resume.id).total_years == 4
 
-    client.post(f"/resumes/{resume.id}/edit", data=_form(label=resume.label, total_years=""))
+    # 브라우저는 칸을 비워도 total_years="" 와 함께 표식을 보낸다.
+    client.post(
+        f"/resumes/{resume.id}/edit",
+        data=_form(label=resume.label, total_years="", total_years_shown="1"),
+    )
     db_session.expire_all()
     assert db_session.get(Resume, resume.id).total_years is None
+
+
+def test_blank_years_with_marker_is_unknown_even_if_value_is_dropped(client, db_session, resume_factory):
+    # FastAPI 는 빈 폼 값을 '보내지 않음' 으로 처리한다 — 값 없이 표식만 와도 미상이어야 한다.
+    resume = resume_factory(total_years=4)
+    client.post(f"/resumes/{resume.id}/edit", data=_form(label=resume.label, total_years_shown="1"))
+    db_session.expire_all()
+    assert db_session.get(Resume, resume.id).total_years is None
+
+
+def test_forms_with_years_field_send_the_marker(client, job_factory, resume_factory):
+    resume = resume_factory()
+    job = job_factory()
+    marker = '<input type="hidden" name="total_years_shown" value="1">'
+    for url in ("/resumes/new", f"/resumes/{resume.id}/edit", f"/analysis/tailor?resume_id={resume.id}&job_id={job.id}"):
+        assert marker in client.get(url).text, url
 
 
 # --- 화면 ---------------------------------------------------------------------

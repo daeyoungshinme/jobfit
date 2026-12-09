@@ -12,6 +12,9 @@ delete every posting, or plant a posting) and (b) read pages via DNS rebinding.
   is needed. Requests carrying neither header (curl, TestClient) pass — they
   aren't a browser-borne CSRF vector.
 
+Every response also carries `SECURITY_HEADERS` (no framing → no clickjacking,
+nosniff, same-origin referrer).
+
 Extra hosts (e.g. a LAN IP to open the app from a phone) via the comma-separated
 `JOBFIT_ALLOWED_HOSTS` environment variable.
 """
@@ -55,12 +58,32 @@ def is_cross_origin(request: Request) -> bool:
     return source != request.headers.get("host", "").lower()
 
 
+# 모든 응답에 붙이는 헤더.
+# - 프레임 금지(클릭재킹): 다른 사이트가 JobFit 을 숨긴 iframe 에 띄워 클릭을 유도하면
+#   요청이 JobFit 자기 화면에서 나가므로 same_origin_guard 를 통과한다 — 그래서 아예
+#   다른 곳에 끼워 넣지 못하게 한다(구형 브라우저용 X-Frame-Options 병기).
+# - nosniff: 내보내기 CSV/JSON/ICS 를 브라우저가 HTML 로 추측해 실행하지 않게.
+# - Referrer-Policy same-origin: 원본 공고 링크(외부)로 나갈 때 로컬 주소·쿼리를
+#   흘리지 않는다. 같은 출처 요청엔 Referer 가 그대로 가므로 same_origin_guard 의
+#   Referer 대체 판정은 영향 없음.
+SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+
+
 def install(app: FastAPI) -> None:
     @app.middleware("http")
     async def same_origin_guard(request: Request, call_next):
         if is_cross_origin(request):
-            return JSONResponse({"detail": CROSS_ORIGIN_DETAIL}, status_code=403)
-        return await call_next(request)
+            response = JSONResponse({"detail": CROSS_ORIGIN_DETAIL}, status_code=403)
+        else:
+            response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
 
     # Added last = outermost: a foreign Host is rejected before anything else runs.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts())

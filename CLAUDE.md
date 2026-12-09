@@ -13,6 +13,8 @@ pytest --cov=app --cov-report=term-missing   # 커버리지 (기본 addopts엔 �
 ruff check                                   # 린트 (설정은 pyproject.toml [tool.ruff]). CI(.github/workflows/ci.yml)가 ruff + pytest 실행
 ```
 
+**의존성 고정**: `fastapi==0.141.1`(0.142+는 import 시 DeprecationWarning을 내는 `opentelemetry-api`를 끌어옴) + `starlette==0.52.1`(1.x는 TestClient에 httpx 대신 httpx2를 요구하며 경고). 전이 의존성은 `constraints.txt`에 고정 — requirements 파일은 ASCII만.
+
 `pyproject.toml`이 `filterwarnings = ["error"]`로 경고를 에러 취급합니다 — 새 경고가 나오면 무시하지 말고 원인을 고치거나, 서드파티 통제 불가 항목이면 좁은 `ignore` 규칙을 주석과 함께 추가하세요.
 
 데이터는 프로젝트 루트의 `jobfit.db` (SQLite)에 저장됩니다. 외부 AI API는 사용하지 않으며, 스킬 추출/매칭은 전부 정규식·사전 기반 규칙 매칭입니다. OCR([app/services/ocr.py](app/services/ocr.py))만 예외적으로 로컬에 설치된 Tesseract-OCR 바이너리를 호출하지만, 이 역시 외부 서비스 호출이 아닙니다.
@@ -24,7 +26,7 @@ ruff check                                   # 린트 (설정은 pyproject.toml 
 요청 흐름: `routers` → `services` → `models`. 템플릿은 [app/templates.py](app/templates.py)의 단일 `Jinja2Templates` 인스턴스를 모든 라우터가 `from app.templates import templates`로 가져다 쓰는 공유 구조이며, 여기에 `bulleted` 커스텀 필터와 `flash_messages` 전역이 등록되어 있습니다.
 
 - [app/main.py](app/main.py) — FastAPI 앱 진입점, 라우터 등록, `lifespan`에서 `init_db()` 호출, `/static` 마운트, `/` → `/jobs` 리다이렉트.
-- [app/security.py](app/security.py) — 로컬 서버 보호. `TrustedHostMiddleware`(127.0.0.1/localhost/testserver + `JOBFIT_ALLOWED_HOSTS` 환경변수) + `same_origin_guard`(POST 등 상태 변경 요청의 `Origin`/`Referer` host:port 가 요청 `Host` 와 다르면 403, 둘 다 없으면 통과 — TestClient·curl). CSRF 토큰은 쓰지 않으므로 새 폼에 토큰을 넣을 필요 없음.
+- [app/security.py](app/security.py) — 로컬 서버 보호. `TrustedHostMiddleware`(127.0.0.1/localhost/testserver + `JOBFIT_ALLOWED_HOSTS` 환경변수) + `same_origin_guard`(POST 등 상태 변경 요청의 `Origin`/`Referer` host:port 가 요청 `Host` 와 다르면 403, 둘 다 없으면 통과 — TestClient·curl). CSRF 토큰은 쓰지 않으므로 새 폼에 토큰을 넣을 필요 없음. 모든 응답(403·404·정적 파일 포함)에 `SECURITY_HEADERS`(`X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: same-origin`)를 `setdefault`로 붙입니다.
 - [app/backup.py](app/backup.py) — `init_db()`가 마이그레이션 **전에** 호출하는 하루 1회 SQLite 스냅샷(`backups/jobfit-YYYYmmdd-HHMMSS.db`, 최근 `BACKUP_KEEP=7`개). 경로는 `db.engine.url`에서 호출 시점에 읽고 in-memory는 skip, 실패해도 기동은 계속.
 - [app/routers/export.py](app/routers/export.py) — `GET /export/jobs.csv`(한국어 라벨, BOM, 수식 선두문자 무력화) / `GET /export/backup.json`(전 테이블 전 컬럼) / `GET /export/interviews.ics`(오늘 이후 면접, `?scope=all` 전체) · `GET /export/interviews/{event_id}.ics`(단건). 링크는 `base.html` 푸터·활동 화면·공고 상세 타임라인.
 - [app/services/calendar_export.py](app/services/calendar_export.py) — 면접 일정 → iCalendar(RFC 5545: CRLF, 텍스트 이스케이프, 75옥텟 접기). 기본 종일 일정, 메모에 시각(`14:00`, `오후 2시 30분`; 오전/오후 없는 1~7시는 오후, `3시간`은 제외)이 있으면 1시간 시간 일정(floating time). UID는 이벤트 id 고정이라 재가져오기 시 갱신. 하루 전 알림(종일은 전날 09시).
@@ -53,7 +55,7 @@ ruff check                                   # 린트 (설정은 pyproject.toml 
 - [app/services/ocr.py](app/services/ocr.py) — 캡처 이미지 OCR(`extract_text_from_image`) + 열린 이미지용 `ocr_image()`. **스캔 PDF 이력서**는 `resume_parser._extract_pdf`가 텍스트가 `_MIN_PAGE_TEXT_CHARS` 미만인 페이지만 300dpi 렌더링(pdfplumber→pypdfium2, 새 의존성 없음) 후 OCR(최대 `RESUME_OCR_MAX_PAGES`쪽, `clean_ocr_text`로 잡음 줄 제거), `extract_upload()`가 `ExtractedText(text, ocr_pages, unread_pages)`를 돌려줘 업로드 flash를 고릅니다. 테스트는 conftest autouse 픽스처가 `resume_parser.ocr_image`를 'Tesseract 없음' 스텁으로 바꿔 둡니다. `pytesseract` + 로컬 Tesseract-OCR 바이너리 호출, PATH에 없으면 Windows 기본 설치 경로를 자동 탐색하고 실패 시 한국어 안내 메시지로 `RuntimeError`를 던짐.
 - [app/services/text_formatter.py](app/services/text_formatter.py) — 원문 텍스트를 글머리 기호/괄호 소제목 기준으로 escape된 HTML로 렌더링 (`bulleted` 필터의 구현체).
 - [app/services/validation.py](app/services/validation.py) — `require_fields()`로 폼 필수값 검증. 라우터들이 공통으로 재사용.
-- [app/models.py](app/models.py) — SQLAlchemy 모델 (`JobPosting`, `Resume`, `ApplicationEvent`, `ResumeVersion`). 새 테이블은 `create_all`이 기존 DB에도 만들어 주므로 마이그레이션 불필요. 타임스탬프는 네이티브 UTC(`_now()`). `ApplicationEvent.job_id`·`ResumeVersion.resume_id` 는 소프트 참조(FK 아님, 삭제 라우트가 정리). `Resume.total_years`(**None = 경력 미상, 0 = 신입** — 미상이면 경력 적합도 축 제외, 화면은 입력 안내)/`target_position`(POSITION 코드)는 경력·직무 적합도 축 매칭용(`matcher.experience_fit`/`position_fit`) — 업로드 시 추측, 이력서 폼(`_resume_fields.html::career_meta_fields`)에서 수정.
+- [app/models.py](app/models.py) — SQLAlchemy 모델 (`JobPosting`, `Resume`, `ApplicationEvent`, `ResumeVersion`). 새 테이블은 `create_all`이 기존 DB에도 만들어 주므로 마이그레이션 불필요. 타임스탬프는 네이티브 UTC(`_now()`). `ApplicationEvent.job_id`·`ResumeVersion.resume_id` 는 소프트 참조(FK 아님, 삭제 라우트가 정리). `Resume.total_years`(**None = 경력 미상, 0 = 신입** — 미상이면 경력 적합도 축 제외, 화면은 입력 안내)/`target_position`(POSITION 코드)는 경력·직무 적합도 축 매칭용(`matcher.experience_fit`/`position_fit`) — 업로드 시 추측, 이력서 폼(`_resume_fields.html::career_meta_fields`)에서 수정. FastAPI 0.141+는 빈 폼 값을 '누락'으로 취급하므로, 폼은 숨은 표식 `total_years_shown=1`을 함께 보내고 `ResumeContentForm`은 표식이 있는데 `total_years`가 없으면 '빈 입력 = 미상'으로 처리합니다(표식 없는 요청은 기존 값 유지). 연차 입력란을 새 폼에 넣을 땐 매크로를 재사용하세요.
 - [app/db.py](app/db.py) — SQLite 엔진/세션(`engine`/`SessionLocal`/`Base`/`get_db`), 얇은 `init_db()`(= `create_all` + `migrations.run_migrations()`). 404는 `main.py`의 `StarletteHTTPException` 핸들러가 브라우저엔 `404.html`, API엔 JSON으로 응답.
 - [app/migrations.py](app/migrations.py) — 스키마/데이터 마이그레이션 일체(아래 컨벤션 참고). `db.engine`/`db.SessionLocal`을 호출 시점에 읽어 테스트가 임시 DB로 갈아끼울 수 있다.
 - [app/schemas.py](app/schemas.py) — Pydantic 응답 스키마.

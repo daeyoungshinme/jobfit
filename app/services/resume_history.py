@@ -115,6 +115,7 @@ def copy_resume(resume: Resume, *, label: str) -> Resume:
         structured=dict(resume.structured or {}),
         extracted_skills=list(resume.extracted_skills or []),
         total_years=resume.total_years,
+        total_years_confirmed=resume.total_years_confirmed,
         target_position=resume.target_position,
     )
 

@@ -963,6 +963,7 @@ html:not(.js) .theme-toggle { display: none; }
   color: var(--text);
 }
 .form-warning-banner p, .duplicate-notice p { margin: var(--space-2) 0 0; }
+.notice-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 0; }
 .duplicate-list { margin: var(--space-2) 0 0; padding-left: 1.2em; }
 .duplicate-list li { margin: var(--space-1) 0; }
 

@@ -25,7 +25,7 @@ from app.services import resume_history
 from app.services.dates import to_local_date
 from app.services.job_parser import guess_position_code
 from app.services.profile_exporter import guess_total_years
-from app.services.resume_editor import apply_resume_content, new_resume
+from app.services.resume_editor import apply_resume_content, career_years_hint, new_resume
 from app.services.resume_parser import extract_upload
 from app.services.resume_reviewer import review_resume
 from app.services.resume_sections import detect_sections
@@ -94,6 +94,7 @@ async def upload_resume(
         target_position=guess_position_code(label, raw_text),
         structured={"original_filename": file.filename},
     )
+    resume.total_years_confirmed = False  # 원문에서 추측한 값 — 사용자가 확인한 게 아니다
     db.add(resume)
     db.commit()
     db.refresh(resume)
@@ -144,6 +145,7 @@ def resume_detail(resume_id: int, request: Request, db: Session = Depends(get_db
             "suggestions": suggestions,
             "jobs": list_all(db, JobPosting),
             "version_count": resume_history.version_count(db, resume_id),
+            "career_years_hint": career_years_hint(resume),
         },
     )
 
@@ -176,6 +178,35 @@ def update_resume(
     resume_history.record_if_changed(db, resume, before, note="편집")
     db.commit()
     return RedirectResponse(url=f"/resumes/{resume_id}?msg=resume_updated", status_code=303)
+
+
+@router.post("/{resume_id}/career-years")
+def confirm_career_years(resume_id: int, action: str = Form(""), db: Session = Depends(get_db)):
+    """상세 화면의 총 경력 안내: `apply` = 원문에서 다시 읽은 값으로 바꾸기, `keep` = 지금 값 유지.
+
+    적용할 값은 폼으로 받지 않고 서버에서 다시 계산한다(안내가 보여 준 값과 같다)."""
+    resume, redirect = load_resume(db, resume_id)
+    if redirect:
+        return redirect
+    if action == "apply":
+        guessed = career_years_hint(resume)
+        if guessed is None:  # 그사이 이미 바뀌었거나 확인됨 — 할 일 없음
+            return RedirectResponse(url=f"/resumes/{resume_id}", status_code=303)
+        before = resume_history.capture(resume)
+        resume.total_years = guessed
+        resume.total_years_confirmed = True
+        resume_history.record_if_changed(db, resume, before, note="원문 기준 총 경력 적용")
+        db.commit()
+        return RedirectResponse(url=f"/resumes/{resume_id}?msg=resume_years_applied", status_code=303)
+    if action == "keep":
+        # 내용이 바뀐 게 아니므로 '마지막 수정' 을 건드리지 않는다.
+        db.execute(
+            update(Resume).where(Resume.id == resume_id)
+            .values(total_years_confirmed=True, updated_at=Resume.updated_at)
+        )
+        db.commit()
+        return RedirectResponse(url=f"/resumes/{resume_id}?msg=resume_years_kept", status_code=303)
+    return RedirectResponse(url=f"/resumes/{resume_id}", status_code=303)
 
 
 @router.post("/{resume_id}/delete")

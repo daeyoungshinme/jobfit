@@ -56,6 +56,8 @@ FLASH_MESSAGES = {
     "resume_created": ("이력서가 등록되었습니다.", "success"),
     "resume_deleted": ("이력서가 삭제되었습니다.", "success"),
     "resume_updated": ("이력서가 수정되었습니다.", "success"),
+    "resume_years_applied": ("총 경력을 원문 기준 값으로 바꿨습니다. 이전 값은 버전 기록에 남아 있습니다.", "success"),
+    "resume_years_kept": ("총 경력을 지금 값으로 유지합니다. 바꾸려면 '이력서 수정'에서 고치세요.", "success"),
     "resume_restored": ("이전 버전으로 되돌렸습니다. 되돌리기 전 내용도 버전 기록에 남아 있습니다.", "success"),
     "resume_copied": ("이력서를 복제했습니다. 이름과 내용을 바꿔 공고별 버전으로 쓰세요.", "success"),
     "resume_version_not_found": ("해당 버전을 찾지 못했습니다.", "error"),

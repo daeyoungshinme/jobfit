@@ -32,6 +32,27 @@ def test_guess_total_years(text, expected):
     assert guess_total_years(text) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("신입 백엔드 개발자 지원합니다", 0),
+        ("[경력]\n없음 (신입)", 0),
+        ("경력: 없음", 0),
+        ("2026년 2월 졸업 예정", 0),
+        ("신입으로 입사해 성장하고 싶습니다", 0),
+        # 남을 가리키는 '신입' 은 단서가 아니다
+        ("신입 개발자들의 온보딩을 맡았습니다", None),
+        ("팀장으로 신입 교육 담당", None),
+        # 연차 표현이 있으면 그쪽이 먼저
+        ("A사 5년 근무, 신입 개발자 멘토링 담당", 5),
+        ("개발자 이력서", None),
+    ],
+)
+def test_guess_total_years_recognizes_newcomers(text, expected):
+    # 0(신입)과 None(미상)은 다르다 — 미상이면 경력 적합도 축이 빠진다.
+    assert guess_total_years(text) == expected
+
+
 # --- 공고 경력 조건 --------------------------------------------------------
 
 

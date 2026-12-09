@@ -4,11 +4,13 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.constants import (
+    MAX_RAW_TEXT_CHARS,
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MESSAGE,
     RESUME_NOT_FOUND_DETAIL,
     RESUME_VERSION_KEEP,
     UPLOAD_NO_TEXT_MESSAGE,
+    UPLOAD_TEXT_TOO_LONG_MESSAGE,
 )
 from app.db import get_db
 from app.models import JobPosting, Resume
@@ -47,6 +49,11 @@ def new_resume_form(request: Request):
     return templates.TemplateResponse(request, "resume_new.html", {})
 
 
+def _years_field(years: int | None) -> str:
+    """추측한 연차 → 폼 값. 0(신입)은 "0", 못 찾음은 ""(미상) — `or ""` 로 쓰면 0 이 미상이 된다."""
+    return "" if years is None else str(years)
+
+
 @router.post("/upload")
 async def upload_resume(
     request: Request,
@@ -69,6 +76,9 @@ async def upload_resume(
         else:
             if not raw_text.strip():
                 errors["file"] = UPLOAD_NO_TEXT_MESSAGE
+            elif len(raw_text) > MAX_RAW_TEXT_CHARS:
+                # 수정 화면과 같은 상한 — 넘는 채로 저장하면 이후 수정을 저장할 수 없다.
+                errors["file"] = UPLOAD_TEXT_TOO_LONG_MESSAGE
 
     if errors:
         return _render_resume_form(
@@ -80,7 +90,7 @@ async def upload_resume(
         label=label,
         source_type="file",
         raw_text=raw_text,
-        total_years=str(guess_total_years(raw_text) or ""),
+        total_years=_years_field(guess_total_years(raw_text)),
         target_position=guess_position_code(label, raw_text),
         structured={"original_filename": file.filename},
     )

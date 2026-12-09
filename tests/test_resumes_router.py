@@ -279,3 +279,36 @@ def test_resume_text_over_limit_is_rejected(client, resume_factory):
     )
     assert response.status_code == 422
     assert MAX_RESUME_TEXT_MESSAGE in response.text
+
+
+def test_upload_newcomer_resume_stores_zero_years_not_unknown(client, db_session):
+    client.post(
+        "/resumes/upload",
+        data={"label": "신입 이력서"},
+        files={"file": ("resume.txt", "신입 백엔드 개발자 지원합니다. Python, Django".encode(), "text/plain")},
+        follow_redirects=False,
+    )
+    assert db_session.query(Resume).one().total_years == 0
+
+
+def test_upload_resume_without_years_hint_is_unknown(client, db_session):
+    client.post(
+        "/resumes/upload",
+        data={"label": "이력서"},
+        files={"file": ("resume.txt", "[기술 스택]\nPython, Django".encode(), "text/plain")},
+        follow_redirects=False,
+    )
+    assert db_session.query(Resume).one().total_years is None
+
+
+def test_upload_resume_text_over_limit_is_rejected(client, db_session):
+    # 수정 화면과 같은 상한 — 넘는 채로 저장되면 이후 수정을 저장할 수 없다.
+    long_text = "Python 백엔드 개발 경험 " * 4000  # 6만 자 이상
+    response = client.post(
+        "/resumes/upload",
+        data={"label": "긴 이력서"},
+        files={"file": ("resume.txt", long_text.encode(), "text/plain")},
+    )
+    assert response.status_code == 422
+    assert "파일에서 읽은 글자가 너무 많습니다" in response.text
+    assert db_session.query(Resume).count() == 0

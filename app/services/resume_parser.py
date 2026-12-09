@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import pdfplumber
 from docx import Document
+from docx.text.paragraph import Paragraph
 
 from app.constants import RESUME_OCR_DPI, RESUME_OCR_MAX_PAGES
 from app.services.hwp_reader import extract_hwp_text
@@ -132,14 +133,37 @@ def _extract_pdf(content: bytes) -> ExtractedText:
 
 
 def _extract_docx(content: bytes) -> str:
+    """본문을 **문서 순서대로** 읽는다 — 문단과 표가 섞인 순서를 지키고 셀 안의 표도 읽는다.
+
+    한국어 이력서 양식은 표가 많다. 예전처럼 표를 문단 뒤에 몰아 붙이면 '경력' 표가
+    자기소개 아래로 밀려 섹션 인식이 틀어지고, `row.cells` 는 병합 셀을 칸 수만큼
+    되풀이했다. XML 을 직접 걸으면 가로 병합은 `<w:tc>` 하나(gridSpan), 세로 병합의
+    이어지는 칸은 빈 셀이라 중복이 생기지 않는다.
+    """
     try:
         document = Document(io.BytesIO(content))
-        paragraphs = [p.text for p in document.paragraphs if p.text.strip()]
-        for table in document.tables:
-            for row in table.rows:
-                for cell in row.cells:
-                    if cell.text.strip():
-                        paragraphs.append(cell.text)
+        paragraphs: list[str] = []
+        _collect_docx_text(document.element.body, document, paragraphs)
     except Exception as exc:
         raise ValueError("DOCX 파일을 읽을 수 없습니다. 파일이 손상되었거나 지원하지 않는 형식일 수 있습니다.") from exc
     return "\n".join(paragraphs)
+
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _collect_docx_text(container, parent, out: list[str]) -> None:
+    """`<w:body>`·`<w:tc>`·`<w:sdtContent>` 의 문단·표를 순서대로 `out` 에 모은다."""
+    for child in container.iterchildren():
+        if child.tag == f"{_W}p":
+            text = Paragraph(child, parent).text
+            if text.strip():
+                out.append(text)
+        elif child.tag == f"{_W}tbl":
+            for row in child.iterchildren(f"{_W}tr"):
+                for cell in row.iterchildren(f"{_W}tc"):
+                    _collect_docx_text(cell, parent, out)
+        elif child.tag == f"{_W}sdt":  # 콘텐츠 컨트롤(양식 칸) 안의 본문
+            content = child.find(f"{_W}sdtContent")
+            if content is not None:
+                _collect_docx_text(content, parent, out)

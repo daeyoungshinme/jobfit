@@ -115,10 +115,25 @@ def _guess_years(text: str) -> int | None:
     return max(values) if values else None
 
 
+# 연차 표현이 없을 때 '신입(0년)' 으로 볼 단서. "신입 개발자 멘토링" 처럼 남을 가리키는
+# 표현은 제외한다(경력자 이력서는 대개 "N년" 이 있어 그쪽이 먼저 잡힌다).
+_NEWCOMER_PATTERN = re.compile(
+    r"\(\s*신입\s*\)"
+    r"|신입\s*(?:으로\s*)?(?:지원|입사)"
+    r"|신입\s*(?:[가-힣A-Za-z/]+\s*)?(?:개발자|엔지니어|디자이너|기획자|사원|분석가|연구원)"
+    r"(?!\s*(?:들|멘토링|교육|온보딩|채용|육성|대상))"
+    r"|경력\s*[:：]?\s*(?:없음|무)(?![가-힣])"
+    r"|졸업\s*예정"
+)
+
+
 def guess_total_years(text: str) -> int | None:
-    """이력서 원문에서 총 경력 연차를 추측한다 (없으면 None). 공개 래퍼 —
-    Resume.total_years 백필에서 재사용한다."""
-    return _guess_years(text)
+    """이력서 원문에서 총 경력 연차를 추측한다 — 연차 표현이 없고 신입 단서가 있으면 0,
+    둘 다 없으면 None(미상). Resume.total_years 업로드·백필에서 쓴다."""
+    years = _guess_years(text)
+    if years is None and _NEWCOMER_PATTERN.search(text or ""):
+        return 0
+    return years
 
 
 def _first_nonempty_line(text: str) -> str:

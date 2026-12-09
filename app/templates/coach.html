@@ -3,6 +3,7 @@
 {% block content %}
 {% from "_coaching.html" import score_card, category_gaps, suggestion_list %}
 {% from "_breadcrumb.html" import breadcrumb %}
+{% from "_forms.html" import print_button %}
 {{ breadcrumb([("매칭 대시보드", "/analysis/dashboard?resume_id=" ~ resume.id), (job.title, "/jobs/" ~ job.id), ("코칭", None)]) }}
 <h1>{{ job.title }} 맞춤 이력서 코칭</h1>
 <p class="meta">이력서: {{ resume.label }} · 공고: <a href="/jobs/{{ job.id }}">{{ job.title }}</a> ({{ job.company }})</p>
@@ -29,5 +30,6 @@
 <div class="detail-actions">
   <a href="/analysis/tailor?resume_id={{ resume.id }}&job_id={{ job.id }}" class="btn-primary">{{ FEATURE_TAILOR }}하기</a>
   <a href="/analysis/interview?resume_id={{ resume.id }}&job_id={{ job.id }}" class="btn-secondary">면접 예상 질문 보기</a>
+  {{ print_button() }}
 </div>
 {% endblock %}

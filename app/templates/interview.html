@@ -4,6 +4,7 @@
 {% from "_coaching.html" import score_card %}
 {% from "_interview.html" import question_groups, study_topic_list %}
 {% from "_breadcrumb.html" import breadcrumb %}
+{% from "_forms.html" import print_button %}
 {% if job %}
 {{ breadcrumb([("매칭 대시보드", "/analysis/dashboard?resume_id=" ~ resume.id), (job.title, "/jobs/" ~ job.id), ("면접 질문", None)]) }}
 {% else %}
@@ -35,10 +36,11 @@
   </div>
 </section>
 
-{% if job %}
 <div class="detail-actions">
+  {% if job %}
   <a href="/analysis/coach?resume_id={{ resume.id }}&job_id={{ job.id }}" class="btn-secondary">맞춤 코칭 보기</a>
   <a href="/analysis/tailor?resume_id={{ resume.id }}&job_id={{ job.id }}" class="btn-secondary">이력서 맞춤 편집</a>
+  {% endif %}
+  {{ print_button() }}
 </div>
-{% endif %}
 {% endblock %}

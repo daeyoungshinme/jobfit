@@ -110,3 +110,26 @@ def test_interview_detail_over_limit_is_rejected(client, job_factory):
         follow_redirects=False,
     )
     assert response.headers["location"].endswith("msg=job_application_invalid")
+
+
+# --- 보안 헤더 ------------------------------------------------------------------
+
+def test_security_headers_on_pages_errors_and_static(client):
+    from app.security import SECURITY_HEADERS
+
+    responses = [
+        client.get("/jobs"),
+        client.get("/jobs/999999", headers={"accept": "text/html"}),  # 404 페이지
+        client.get("/static/style.css"),
+        client.get("/export/jobs.csv"),
+        client.post("/jobs/1/delete", headers={"origin": "http://evil.example"}),  # 403
+    ]
+    for response in responses:
+        for name, value in SECURITY_HEADERS.items():
+            assert response.headers.get(name) == value, (response.request.url, name)
+
+
+def test_pages_cannot_be_framed(client):
+    headers = client.get("/jobs").headers
+    assert headers["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]

@@ -1,4 +1,4 @@
-from app.models import Resume
+from app.models import JobPosting, Resume
 
 
 def test_resume_detail_404_when_missing(client):
@@ -267,6 +267,25 @@ def test_delete_resume_unlinks_applied_jobs(client, db_session, job_factory, res
     db_session.refresh(other)
     assert linked.applied_resume_id == 0
     assert other.applied_resume_id == resume.id + 100
+
+
+def test_delete_resume_keeps_linked_job_updated_at(client, db_session, job_factory, resume_factory):
+    # 연결 해제는 사용자가 공고를 고친 게 아니므로 공고의 수정 시각을 바꾸지 않는다.
+    from datetime import datetime
+
+    resume = resume_factory()
+    linked = job_factory(applied_resume_id=resume.id)
+    stamped = datetime(2026, 1, 2, 3, 4, 5)
+    db_session.execute(
+        JobPosting.__table__.update().where(JobPosting.id == linked.id).values(updated_at=stamped)
+    )
+    db_session.commit()
+
+    client.post(f"/resumes/{resume.id}/delete", follow_redirects=False)
+
+    db_session.refresh(linked)
+    assert linked.applied_resume_id == 0
+    assert linked.updated_at == stamped
 
 
 def test_resume_text_over_limit_is_rejected(client, resume_factory):

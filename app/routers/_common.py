@@ -66,7 +66,12 @@ class ResumeContentForm:
         # None = 폼에 필드 자체가 없음(저장된 값 유지), "" = 비움(경력 미상).
         total_years: str | None = Form(None),
         target_position: str = Form(""),
+        # 경력 칸이 있는 폼이 함께 보내는 표식. FastAPI 는 빈 문자열 폼 값을 '보내지 않음' 으로
+        # 처리하므로(total_years=None), 표식이 있으면 사용자가 칸을 비운 것(미상)으로 본다.
+        total_years_shown: str = Form(""),
     ):
+        if total_years is None and total_years_shown:
+            total_years = ""
         self.label = label
         self.raw_text = raw_text
         self.career = career

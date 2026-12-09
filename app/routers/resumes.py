@@ -185,8 +185,11 @@ def delete_resume(resume_id: int, db: Session = Depends(get_db)):
         return redirect
     # applied_resume_id 는 소프트 참조라 직접 끊는다 — 남겨두면 SQLite 가 삭제된 id 를
     # 재사용할 때 공고의 "사용한 이력서"가 엉뚱한 새 이력서를 가리킨다.
+    # Core UPDATE 에도 onupdate 가 붙으므로 updated_at 을 고정한다 — 사용자가 공고를 고친 게 아니다.
     db.execute(
-        update(JobPosting).where(JobPosting.applied_resume_id == resume.id).values(applied_resume_id=0)
+        update(JobPosting)
+        .where(JobPosting.applied_resume_id == resume.id)
+        .values(applied_resume_id=0, updated_at=JobPosting.updated_at)
     )
     resume_history.delete_versions_for(db, resume.id)
     db.delete(resume)

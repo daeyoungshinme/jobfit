@@ -87,3 +87,75 @@ def test_job_meta_has_no_leading_separator_without_company(client, job_factory):
     job = job_factory(company="")
     html = client.get(f"/jobs/{job.id}").text
     assert '<p class="meta">백엔드 개발자' in html
+
+
+# --- 인쇄 스타일 -------------------------------------------------------------------
+
+PRINT_BUTTON = 'class="btn-secondary print-btn" data-print>'
+
+
+def _print_block() -> str:
+    return STYLE_CSS[STYLE_CSS.index("@media print {"):]
+
+
+def test_print_button_on_printable_pages(client, job_factory, resume_factory):
+    job = job_factory()
+    resume = resume_factory()
+    pages = [
+        f"/resumes/{resume.id}",
+        f"/jobs/{job.id}",
+        f"/analysis/coach?resume_id={resume.id}&job_id={job.id}",
+        f"/analysis/interview?resume_id={resume.id}&job_id={job.id}",
+        f"/analysis/interview?resume_id={resume.id}",  # 공고 없이도 인쇄 버튼은 있다
+        f"/analysis/profile?resume_id={resume.id}",
+    ]
+    for url in pages:
+        response = client.get(url)
+        assert response.status_code == 200, url
+        assert PRINT_BUTTON in response.text, url
+
+
+def test_print_button_absent_without_profiles(client):
+    assert PRINT_BUTTON not in client.get("/analysis/profile").text
+
+
+def test_print_button_hidden_without_js():
+    # window.print() 가 필요한 버튼은 no-JS 에서 감춘다(점진적 향상).
+    assert "html:not(.js) .print-btn { display: none; }" in STYLE_CSS
+
+
+def test_dark_tokens_apply_to_screen_only():
+    # 다크 테마로 보던 화면을 인쇄해도 밝은 토큰을 쓰도록 다크 토큰은 화면 전용.
+    assert '@media screen {\n:root[data-theme="dark"] {' in STYLE_CSS
+    assert "@media screen and (prefers-color-scheme: dark) {" in STYLE_CSS
+    assert "@media (prefers-color-scheme: dark)" not in STYLE_CSS
+
+
+def test_print_hides_chrome_and_controls():
+    block = _print_block()
+    for selector in (".topbar", ".site-footer", "#toast-region", ".breadcrumb", ".detail-actions", "form", "button"):
+        assert f"  {selector}," in block or f"  {selector} {{" in block, selector
+    assert ".raw-text, .diff { max-height: none; overflow: visible; }" in block
+
+
+def test_analysis_link_sections_are_not_printed(client, job_factory, resume_factory):
+    # 링크·선택 폼뿐인 '분석하기' 구역은 인쇄하면 제목만 남으므로 통째로 뺀다.
+    job = job_factory()
+    resume = resume_factory()
+    assert '<section class="no-print" aria-labelledby="analyze-h">' in client.get(f"/resumes/{resume.id}").text
+    assert '<section id="analyze" class="no-print"' in client.get(f"/jobs/{job.id}").text
+
+
+def test_job_raw_text_printed_only_when_sections_missing(client, job_factory):
+    split = job_factory(sections_detected=True)
+    assert '<details class="card no-print" >' in client.get(f"/jobs/{split.id}").text
+    unsplit = job_factory(title="섹션 없음", sections_detected=False)
+    html = client.get(f"/jobs/{unsplit.id}").text
+    assert '<details class="card" open>' in html
+
+
+def test_profile_print_names_the_resume(client, resume_factory):
+    resume = resume_factory(label="인쇄용 이력서")
+    html = client.get(f"/analysis/profile?resume_id={resume.id}").text
+    assert '<p class="meta print-only">이력서: 인쇄용 이력서</p>' in html
+    assert "@media screen { .print-only { display: none; } }" in STYLE_CSS

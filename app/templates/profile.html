@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}플랫폼 프로필 문구 생성 - JobFit{% endblock %}
 {% block content %}
+{% from "_forms.html" import print_button %}
 <h1>플랫폼 프로필 문구 생성</h1>
 <p class="hint">저장된 이력서를 LinkedIn · 리멤버 · 원티드/잡코리아 프로필 양식에 맞는 문구로 변환합니다.
   규칙 기반으로 생성하며 자동 게시는 하지 않습니다 — 각 항목을 복사해 플랫폼에 직접 붙여넣으세요.</p>
@@ -16,6 +17,7 @@
   </label>
   <button type="submit" class="btn-secondary nojs-submit">생성</button>
 </form>
+{% if selected_resume %}<p class="meta print-only">이력서: {{ selected_resume.label }}</p>{% endif %}
 
 {% if not resumes %}
 <p class="empty-state">등록된 이력서가 없습니다. <a href="/resumes/new">지금 등록하기</a></p>
@@ -39,5 +41,8 @@
   {% endfor %}
 </section>
 {% endfor %}
+{% if bundle.profiles %}
+<div class="detail-actions">{{ print_button() }}</div>
+{% endif %}
 {% endif %}
 {% endblock %}

@@ -3,7 +3,7 @@
 {% block content %}
 {% from "_breadcrumb.html" import breadcrumb %}
 {% from "_pick_target.html" import pick_target %}
-{% from "_forms.html" import delete_form %}
+{% from "_forms.html" import delete_form, print_button %}
 {% from "_timeline.html" import timeline %}
 {% from "_duplicates.html" import duplicate_list %}
 {{ breadcrumb([("채용공고", "/jobs"), (job.title, None)]) }}
@@ -81,7 +81,8 @@
   </div>
   {% endif %}
 
-  <details class="card" {% if not sections_detected %}open{% endif %}>
+  {# 섹션으로 나뉜 공고는 원문이 위 카드와 겹치므로 인쇄에서 뺀다(인식 실패 시엔 원문이 본문). #}
+  <details class="card{% if sections_detected %} no-print{% endif %}" {% if not sections_detected %}open{% endif %}>
     <summary><strong>원문{% if not sections_detected %} (자동 인식 실패 — 여기서 확인하세요){% endif %}</strong></summary>
     <pre class="raw-text">{{ job.raw_text }}</pre>
   </details>
@@ -145,7 +146,7 @@
 
 {# ---- 이력서로 분석 ------------------------------------------------------- #}
 {% if resumes %}
-<section id="analyze" aria-labelledby="analyze-h">
+<section id="analyze" class="no-print" aria-labelledby="analyze-h">
   <h2 id="analyze-h">이 공고로 이력서 분석하기</h2>
   <div class="card action-cluster">
     <div class="action-cluster-item">
@@ -164,7 +165,7 @@
   <p class="hint">다른 공고와 비교하려면 <a href="/analysis/dashboard">매칭 대시보드</a>에서 이력서를 고르세요.</p>
 </section>
 {% else %}
-<section id="analyze" aria-labelledby="analyze-h">
+<section id="analyze" class="no-print" aria-labelledby="analyze-h">
   <h2 id="analyze-h">이 공고로 이력서 분석하기</h2>
   <p class="empty-state">이력서를 등록하면 이 공고와의 매칭 점수·보완 코칭·맞춤 편집·면접 예상 질문을 볼 수 있습니다.
     <a href="/resumes/new">이력서 등록하기</a></p>
@@ -172,6 +173,7 @@
 {% endif %}
 
 <div class="detail-actions">
+  {{ print_button() }}
   <a href="/jobs/{{ job.id }}/edit" class="btn-secondary">공고 수정</a>
   {{ delete_form("/jobs/" ~ job.id ~ "/delete", "이 채용공고를 삭제할까요?") }}
 </div>

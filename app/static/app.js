@@ -17,6 +17,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initGapChips();
   initCopyButtons();
   initFormErrors();
+  initPrint();
 });
 
 // --- shared helpers -------------------------------------------------------
@@ -549,5 +550,23 @@ function initFormErrors() {
   target.scrollIntoView({
     block: "center",
     behavior: REDUCED_MOTION.matches ? "auto" : "smooth",
+  });
+}
+
+// Print: [data-print] buttons call window.print(); closed <details> (checklist,
+// 원문) are opened for the printout and closed again afterwards so the screen
+// state is unchanged. Also covers Ctrl+P, which fires the same events.
+function initPrint() {
+  document.querySelectorAll("[data-print]").forEach((btn) => {
+    btn.addEventListener("click", () => window.print());
+  });
+  let opened = [];
+  window.addEventListener("beforeprint", () => {
+    opened = Array.from(document.querySelectorAll("main details:not([open])"));
+    opened.forEach((d) => { d.open = true; });
+  });
+  window.addEventListener("afterprint", () => {
+    opened.forEach((d) => { d.open = false; });
+    opened = [];
   });
 }

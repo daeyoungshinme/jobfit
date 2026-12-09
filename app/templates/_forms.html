@@ -18,6 +18,12 @@
 {% endif %}
 {% endmacro %}
 
+{# 인쇄/PDF 저장 버튼. JS(window.print)가 있어야 동작하므로 no-JS 에서는 CSS 가 감춘다.
+   인쇄 결과에서는 .detail-actions 와 함께 빠진다. #}
+{% macro print_button(label="인쇄 / PDF 저장") %}
+<button type="button" class="btn-secondary print-btn" data-print>{{ label }}</button>
+{% endmacro %}
+
 {% macro delete_form(action, confirm_text) %}
 <form method="post" action="{{ action }}" data-confirm="{{ confirm_text }}">
   <button type="submit" class="btn-danger">삭제</button>

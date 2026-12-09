@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from app.constants import MAX_RAW_TEXT_CHARS
@@ -474,12 +476,12 @@ def test_split_sections_survives_crlf_line_endings():
         (
             "Responsibilities\n- Build data pipelines with Spark\n"
             "Requirements\n- 3+ years of Python\n- SQL\nPreferred Qualifications\n- AWS",
-            ["Python", "SQL"], ["AWS"], "Build data pipelines",
+            ["Python", "SQL"], ["AWS", "Spark"], "Build data pipelines",
         ),
         (
             "What you will be doing\n- Airflow 운영\nWhat you will bring\n- SQL 능숙\n"
             "What we prefer\n- Databricks",
-            ["SQL"], ["Databricks"], "Airflow",
+            ["SQL"], ["Databricks", "Airflow"], "Airflow",
         ),
         (
             "What you’ll do\n- API 개발\nWhat we’re looking for\n- Go\nBonus points\n- gRPC",
@@ -505,3 +507,81 @@ def test_merged_required_and_preferred_header_counts_as_required():
     result = parse_job_posting("자격요건 및 우대사항\n- Python 필수\n- Go 우대")
     assert result.required_skills == ["Python", "Go"]
     assert result.preferred_skills == []
+
+
+# --- PARSER_RULES_VERSION 4: 마감일 형식, 주요업무 스킬, 영문 직무명 ---
+
+_REF = date(2026, 12, 9)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("마감일\n2027.01.15", "2027-01-15"),            # 원티드: 머리말 다음 줄에 날짜
+        ("마감일\n2026.08.26D-2", "2026-08-26"),
+        ("접수기간: 2027.01.02 ~ 2027.01.31", "2027-01-31"),  # 범위는 끝 날짜
+        ("접수기간\n2027.01.02(월) ~ 01.31(금)", "2027-01-31"),
+        ("2027.01.02 ~ 2027.01.31 까지", "2027-01-31"),
+        ("접수마감 1월 15일", "2027-01-15"),             # 연도 없음: 지난 날짜면 내년
+        ("마감일\n01.15(수)", "2027-01-15"),
+        ("1월 15일(금)까지 서류 제출", "2027-01-15"),
+        ("01.15(수) 마감", "2027-01-15"),
+        ("12월 20일 마감", "2026-12-20"),                # 올해 아직 안 지남
+        ("마감 12월 1일", "2026-12-01"),                 # 조금 지난 건 올해 그대로
+        ("모집기간: 12.01 ~ 12.31", "2026-12-31"),
+        ("마감 2월 30일", ""),                           # 없는 날짜
+        ("버전 3.5 마감", ""),                           # 숫자 오인 방지
+        ("경력 1~3.5년", ""),
+        ("근무시간 10:00~ 19:00", ""),
+        ("3월 1일 입사 예정", ""),
+        ("입사일 2027.03.02", ""),
+    ],
+)
+def test_guess_deadline_formats(text, expected):
+    assert guess_posting_fields("제목\n" + text, today=_REF).deadline == expected
+
+
+def test_yearless_deadline_uses_reference_date():
+    text = "제목\n마감 8월 26일"
+    assert guess_posting_fields(text, today=date(2026, 8, 20)).deadline == "2026-08-26"
+    assert guess_posting_fields(text, today=date(2026, 12, 9)).deadline == "2027-08-26"
+
+
+def test_main_task_only_skills_count_as_preferred():
+    result = parse_job_posting(
+        "주요업무\n- Kotlin, Spring 기반 결제 API 개발\n- Kafka 운영\n"
+        "자격요건\n- Java, Kotlin 서버 개발 3년 이상\n우대사항\n- AWS 경험"
+    )
+    assert result.required_skills == ["Java", "Kotlin"]
+    # 필수에 이미 있는 Kotlin 은 중복으로 넣지 않는다.
+    assert result.preferred_skills == ["AWS", "Spring", "Kafka"]
+
+
+def test_main_task_skills_fill_postings_with_tech_free_requirements():
+    result = parse_job_posting(
+        "담당업무\n- Python/Django 기반 웹서비스 개발\n자격요건\n- 학력 무관, 경력 2년 이상\n우대사항\n- Docker"
+    )
+    assert result.required_skills == []
+    assert result.preferred_skills == ["Docker", "Python", "Django"]
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        ("Back-end Developer", "backend"),
+        ("Backend Engineer", "backend"),
+        ("Server Developer", "backend"),
+        ("서버 엔지니어", "backend"),
+        ("Front-end Engineer", "frontend"),
+        ("Frontend Engineer", "frontend"),
+        ("Machine Learning Engineer", "data_sci"),
+        ("ML Engineer", "data_sci"),
+        ("AI Engineer", "data_sci"),
+        ("Data Scientist", "data_sci"),
+        ("Site Reliability Engineer", "devops"),
+        ("SRE", "devops"),
+        ("Data Engineer", "data_eng"),
+    ],
+)
+def test_guess_position_english_titles(title, expected):
+    assert guess_posting_fields(title + "\n회사 소개").position == expected

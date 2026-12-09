@@ -5,12 +5,13 @@ from urllib.parse import urlparse
 
 from app.constants import MAX_RAW_TEXT_CHARS
 from app.enums import EXPERIENCE_LEVEL, POSITION, REGION
+from app.services.dates import today_local
 from app.services.experience import EXPERIENCE_MIN_RE, EXPERIENCE_RANGE_RE
 from app.services.skill_extractor import extract_skill_names, term_pattern
 
 # 섹션 분리·스킬 추출 규칙을 바꿀 때마다 올린다 — 시작 시 migrations 가 이 값과
 # 스킬 사전 해시를 보고 저장된 공고/이력서의 분석 결과를 한 번 다시 계산한다.
-PARSER_RULES_VERSION = 3
+PARSER_RULES_VERSION = 4
 
 # 영문 헤더의 아포스트로피는 ' 와 ’ 둘 다 쓰인다.
 _APOS = r"[’']?"
@@ -337,6 +338,12 @@ def parse_job_posting(raw_text: str) -> ParsedJobPosting:
     preferred_skills = extract_skill_names(preferred_text)
     # A skill mentioned in both sections counts as required (the stronger claim).
     preferred_skills = [s for s in preferred_skills if s not in required_skills]
+    # 주요업무에만 나온 스킬("Kotlin·Spring 기반 API 개발")도 쓰는 기술이라 매칭에 넣되,
+    # 자격요건으로 명시된 건 아니므로 우대 수준으로 센다.
+    preferred_skills += [
+        s for s in extract_skill_names(sections["main_tasks"])
+        if s not in required_skills and s not in preferred_skills
+    ]
     return ParsedJobPosting(
         required_skills=required_skills,
         preferred_skills=preferred_skills,
@@ -470,13 +477,35 @@ _REMOTE_PATTERN = re.compile(r"(?:완전\s*|풀\s*)?재택(?:\s*근무)?|리모�
 
 # "2025.03.31" / "2025-3-31" / "2025년 3월 31일"
 _DATE_FRAGMENT = r"(\d{4})\s*(?:[.\-/]|년)\s*(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})"
+# 마감을 뜻하는 머리말. "기간" 류는 뒤에 "시작 ~ 끝" 범위가 올 수 있다.
+_DEADLINE_KEYWORD = r"(?:마감일?|접수\s*마감|모집\s*마감|접수\s*기간|모집\s*기간|채용\s*기간|채용\s*종료)"
 # 키워드가 날짜 앞("마감: 2025.03.31", "~ 2025.03.31") 또는 뒤("2025.03.31(월)까지").
+# 원티드처럼 "마감일" 다음 줄에 날짜만 오는 형식도 받는다(머리말 줄 끝의 줄바꿈 1개).
 _DEADLINE_DATE_PATTERN = re.compile(
-    r"(?:마감|접수\s*마감|모집\s*마감|접수\s*기간|모집\s*기간|~|까지|채용\s*종료)[^\n0-9]{0,8}" + _DATE_FRAGMENT
+    r"(?:" + _DEADLINE_KEYWORD + r"|~|까지)[^\n0-9]{0,8}(?:\n[ \t]*)?" + _DATE_FRAGMENT
 )
 _DEADLINE_DATE_AFTER_PATTERN = re.compile(
     _DATE_FRAGMENT + r"\s*일?\s*(?:\([^)\n]{0,6}\))?\s*(?:\d{1,2}:\d{2}\s*)?(?:까지|마감)"
 )
+# "접수기간: 2025.03.01 ~ 2025.03.31" — 시작일 뒤에 이어지는 끝 날짜. 끝 날짜는 연도를
+# 생략하기도 한다("2025.03.01 ~ 03.31").
+_RANGE_END_PATTERN = re.compile(
+    r"\s*(?:\([^)\n]{0,6}\))?\s*(?:\d{1,2}:\d{2}\s*)?[~\-–]\s*(?:(\d{4})\s*(?:[.\-/]|년)\s*)?"
+    r"(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})"
+)
+# 연도 없는 마감일 — 오인을 막기 위해 마감 키워드가 앞에 있거나("마감 1월 15일",
+# "마감일\n01.15(수)") 뒤에 "까지/마감"이 붙은 경우만("1월 15일(금)까지", "01.15(수) 마감").
+_MONTH_DAY = r"(\d{1,2})\s*(?:월\s*(\d{1,2})\s*일|[./](\d{1,2})(?!\s*[./]?\s*\d))"
+_DEADLINE_MONTH_DAY_PATTERN = re.compile(
+    r"(?<![\d.])" + _DEADLINE_KEYWORD + r"[^\n0-9]{0,8}(?:\n[ \t]*)?" + _MONTH_DAY
+)
+# 뒤 키워드형은 "버전 3.5 마감" 같은 숫자 오인을 막으려고 점 표기엔 요일 괄호를 요구한다.
+_DEADLINE_MONTH_DAY_AFTER_PATTERN = re.compile(
+    r"(?<![\d./년])(\d{1,2})\s*(?:월\s*(\d{1,2})\s*일\s*(?:\([^)\n]{0,6}\))?|[./](\d{1,2})\s*\([^)\n]{1,6}\))"
+    r"\s*(?:\d{1,2}:\d{2}\s*)?(?:까지|마감)"
+)
+# 기준일보다 이만큼 넘게 지난 월·일은 내년 날짜로 본다(12월에 올린 "1월 15일 마감").
+_PAST_DEADLINE_GRACE_DAYS = 60
 _ALWAYS_HIRING_PATTERN = re.compile(r"상시\s*채용|수시\s*채용|채용\s*시\s*(?:마감|까지)|충원\s*시\s*마감")
 _SALARY_PATTERN = re.compile(
     r"(?:연봉|급여|연 소득|처우)[^\n]{0,40}?\d[\d,]*\s*(?:만원|만\s*원|억|천만원)[^\n]{0,15}"
@@ -514,16 +543,50 @@ def _guess_remote_policy(raw_text: str) -> str:
     return ""
 
 
-def _guess_deadline(raw_text: str) -> str:
+def _safe_date(year: int, month: int, day: int) -> date | None:
+    try:
+        return date(year, month, day)
+    except ValueError:  # "2025.02.30" 같은 존재하지 않는 날짜
+        return None
+
+
+def _range_end(raw_text: str, pos: int, start: date) -> date | None:
+    """`pos` 에서 "~ 끝 날짜" 가 이어지면 그 끝 날짜(연도 생략 시 시작일의 연도)."""
+    match = _RANGE_END_PATTERN.match(raw_text, pos)
+    if not match:
+        return None
+    year = int(match.group(1)) if match.group(1) else start.year
+    end = _safe_date(year, int(match.group(2)), int(match.group(3)))
+    return end if end and end >= start else None
+
+
+def _month_day_date(match: re.Match, today: date) -> date | None:
+    month = int(match.group(1))
+    day = int(match.group(2) or match.group(3))
+    found = _safe_date(today.year, month, day)
+    if found and (today - found).days > _PAST_DEADLINE_GRACE_DAYS:
+        found = _safe_date(today.year + 1, month, day)
+    return found
+
+
+def _guess_deadline(raw_text: str, today: date | None = None) -> str:
+    """마감일을 ISO 문자열로, 상시 채용이면 "상시", 못 찾으면 "".
+
+    `today` 는 연도 없는 날짜("1월 15일 마감")의 연도를 정하는 기준일 — 공고를
+    등록한 날. 생략하면 오늘(로컬)."""
     # 확정된 마감일이 있으면 그것이 우선 — "마감: 2025.03.31 (우수 인재 채용 시 마감)"
     # 의 단서 문구 때문에 "상시"로 덮어쓰지 않는다.
     for pattern in (_DEADLINE_DATE_PATTERN, _DEADLINE_DATE_AFTER_PATTERN):
         for match in pattern.finditer(raw_text):
-            year, month, day = (int(g) for g in match.groups())
-            try:
-                return date(year, month, day).isoformat()
-            except ValueError:  # "2025.02.30" 같은 존재하지 않는 날짜
-                continue
+            found = _safe_date(*(int(g) for g in match.groups()))
+            if found:
+                return (_range_end(raw_text, match.end(), found) or found).isoformat()
+    today = today or today_local()
+    for pattern in (_DEADLINE_MONTH_DAY_PATTERN, _DEADLINE_MONTH_DAY_AFTER_PATTERN):
+        for match in pattern.finditer(raw_text):
+            found = _month_day_date(match, today)
+            if found:
+                return (_range_end(raw_text, match.end(), found) or found).isoformat()
     if _ALWAYS_HIRING_PATTERN.search(raw_text):
         return "상시"
     return ""
@@ -570,12 +633,13 @@ def guess_source_site(url: str) -> str:
     return host
 
 
-def guess_posting_fields(raw_text: str) -> GuessedFields:
+def guess_posting_fields(raw_text: str, *, today: date | None = None) -> GuessedFields:
     """Best-effort guesses for title/company/position/experience_level/address from raw_text.
 
     Rule-based only (no external AI API), matching this project's skill
     extraction approach. Callers should treat every field as a suggestion the
-    user can still edit before saving.
+    user can still edit before saving. `today` 는 연도 없는 마감일의 기준일
+    (기존 공고를 다시 분석할 때는 등록일).
     """
     raw_text = (raw_text or "")[:MAX_RAW_TEXT_CHARS]
     title, company = _guess_title_and_company(raw_text)
@@ -592,6 +656,6 @@ def guess_posting_fields(raw_text: str) -> GuessedFields:
         address=address,
         employment_type=_guess_employment_type(raw_text),
         remote_policy=_guess_remote_policy(raw_text),
-        deadline=_guess_deadline(raw_text),
+        deadline=_guess_deadline(raw_text, today),
         salary_text=_guess_salary(raw_text),
     )

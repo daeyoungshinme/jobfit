@@ -13,6 +13,7 @@ from app.constants import (
     FEATURE_TAILOR,
     FEATURE_TAILOR_SHORT,
     FLASH_MESSAGES,
+    MAX_NOTE_CHARS,
     NO_SKILL_DATA,
     NO_SKILL_DATA_REASON,
     RESUME_OCR_MAX_PAGES,
@@ -120,4 +121,6 @@ templates.env.globals.update(
     FEATURE_COACH=FEATURE_COACH,
     FEATURE_COACH_SHORT=FEATURE_COACH_SHORT,
     RESUME_OCR_MAX_PAGES=RESUME_OCR_MAX_PAGES,
+    # 서버 상한과 같은 값을 입력란 maxlength 로 — 넘겨서 제출했다가 입력이 사라지지 않게.
+    MAX_NOTE_CHARS=MAX_NOTE_CHARS,
 )

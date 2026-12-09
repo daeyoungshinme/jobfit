@@ -90,6 +90,9 @@ class Resume(Base):
     # 0 = 신입. target_position 은 POSITION 코드. profile_exporter 추측으로 채워지고
     # 이력서 폼에서 수정 가능.
     total_years: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    # total_years 를 사용자가 직접 입력·확인했는지. False 면 업로드/백필 때의 추측값이라
+    # 원문 추측과 다르면 상세 화면이 '원문 기준 N년' 안내를 띄운다.
+    total_years_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     target_position: Mapped[str] = mapped_column(String(50), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)

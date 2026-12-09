@@ -63,6 +63,7 @@ _JOB_POSTING_NEW_COLUMNS = [
 _RESUME_NEW_COLUMNS: list[tuple[str, str, str]] = [
     ("total_years", "INTEGER", "NULL"),  # NULL = 경력 미상
     ("target_position", "VARCHAR(50)", "''"),
+    ("total_years_confirmed", "BOOLEAN", "0"),  # 기존 행은 추측값으로 본다
 ]
 
 

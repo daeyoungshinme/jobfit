@@ -121,7 +121,7 @@
       </label>
     </div>
     <label for="app-memo">메모
-      <textarea name="memo" id="app-memo" rows="3" placeholder="지원 경로 상세, 담당 리크루터, 마감일 등">{{ job.memo }}</textarea>
+      <textarea name="memo" id="app-memo" rows="3" maxlength="{{ MAX_NOTE_CHARS }}" placeholder="지원 경로 상세, 담당 리크루터, 마감일 등">{{ job.memo }}</textarea>
     </label>
     {% if job.applied_resume_id and not applied_resume %}
     <p class="hint">지원에 사용한 이력서(#{{ job.applied_resume_id }})가 삭제되었습니다.</p>
@@ -137,7 +137,7 @@
         <input type="date" name="event_at" id="iv-date" required>
       </label>
       <label for="iv-detail">메모 (차수·형식 등)
-        <input type="text" name="detail" id="iv-detail" placeholder="예: 1차 기술 면접 (화상)">
+        <input type="text" name="detail" id="iv-detail" maxlength="{{ MAX_NOTE_CHARS }}" placeholder="예: 1차 기술 면접 (화상)">
       </label>
       <button type="submit" class="btn-secondary">추가</button>
     </form>

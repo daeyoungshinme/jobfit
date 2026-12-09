@@ -12,6 +12,21 @@
   {% if resume.target_position %}· 목표 직무 {{ enum_label("position", resume.target_position) }}{% endif %}
   · 마지막 수정 {{ resume.updated_at | local_date }}</p>
 
+{% if career_years_hint is not none %}
+{% set hint_label = "신입" if career_years_hint == 0 else career_years_hint ~ "년" %}
+<div class="card duplicate-notice no-print" role="note">
+  <strong>총 경력을 확인해 주세요.</strong>
+  <p>
+    저장된 값은 <strong>{{ "미상" if resume.total_years is none else ("신입" if resume.total_years == 0 else resume.total_years ~ "년") }}</strong>인데,
+    원문에서 다시 읽으면 <strong>{{ hint_label }}</strong>입니다. 자동으로 채운 값이라 틀렸을 수 있어요 — 매칭의 경력 적합도에 쓰입니다.</p>
+  {# "N년"·"신입" 모두 받침으로 끝나 조사는 늘 "으로". #}
+  <form method="post" action="/resumes/{{ resume.id }}/career-years" class="notice-actions">
+    <button type="submit" name="action" value="apply" class="btn-primary">{{ hint_label }}으로 바꾸기</button>
+    <button type="submit" name="action" value="keep" class="btn-secondary">지금 값 유지</button>
+  </form>
+</div>
+{% endif %}
+
 <div class="card">
   <h3>인식된 기술 스킬 ({{ resume.extracted_skills|length }}개)</h3>
   <div class="tags">

@@ -9,6 +9,7 @@ fields must be non-blank before a write is allowed (`validate_resume_content`).
 
 from app.constants import MAX_RAW_TEXT_CHARS, MAX_RESUME_TEXT_MESSAGE
 from app.models import Resume
+from app.services.profile_exporter import guess_total_years
 from app.services.skill_extractor import extract_skill_names
 from app.services.validation import require_fields
 
@@ -108,8 +109,24 @@ def apply_resume_content(
     years = _coerce_years(total_years)
     if years is not _KEEP:
         resume.total_years = years
+        # 폼으로 저장했다 = 사용자가 경력 칸을 보고 확인했다 (업로드는 호출부가 되돌린다).
+        resume.total_years_confirmed = True
     if target_position is not None:
         resume.target_position = (target_position or "").strip()
+
+
+def career_years_hint(resume: Resume) -> int | None:
+    """저장된 총 경력이 확인되지 않은 추측값이고 원문에서 다시 읽은 값과 다르면 그 값.
+
+    예전 추측 규칙이 "26년 LG전자"(2026년)를 26년차로 읽은 것처럼, 자동으로 채운 값은
+    틀렸을 수 있다. 사용자가 고쳤을 수도 있어 덮어쓰지 않고 상세 화면에서 묻는다.
+    원문에서 못 읽으면(None) 안내하지 않는다."""
+    if resume.total_years_confirmed:
+        return None
+    guessed = guess_total_years(resume.raw_text or "")
+    if guessed is None or guessed == resume.total_years:
+        return None
+    return guessed
 
 
 def new_resume(

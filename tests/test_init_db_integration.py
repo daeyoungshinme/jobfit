@@ -190,3 +190,43 @@ def test_reapply_analysis_rules_isolates_bad_rows(monkeypatch, tmp_path):
     with engine.connect() as conn:
         skills = conn.execute(text("SELECT extracted_skills FROM resumes")).scalar_one()
     assert '"Kubernetes"' in skills
+
+
+def test_reapply_analysis_rules_fills_only_empty_guess_fields(monkeypatch, tmp_path):
+    """규칙이 바뀌면 비어 있는 추측 필드만 새 규칙으로 채운다 — 연도 없는 마감일은
+    공고 등록일 기준, 사용자가 넣은 값과 updated_at 은 그대로."""
+    from datetime import datetime
+
+    from app.models import JobPosting
+
+    engine = _use_temp_db(monkeypatch, tmp_path)
+    db_module.init_db()
+    stamp = datetime(2026, 1, 1, 9, 0, 0)
+    raw = "Data Engineer\n마감 8월 26일\n정규직\n자격요건\n- Python"
+    session = db_module.SessionLocal()
+    try:
+        session.add(JobPosting(
+            title="빈 칸 공고", company="회사", raw_text=raw, position="", deadline="",
+            created_at=datetime(2026, 8, 1, 3, 0, 0), updated_at=stamp,
+        ))
+        session.add(JobPosting(
+            title="입력한 공고", company="회사", raw_text=raw, position="backend", deadline="2026-09-30",
+            employment_type="contract", created_at=datetime(2026, 8, 1, 3, 0, 0), updated_at=stamp,
+        ))
+        session.commit()
+    finally:
+        session.close()
+    migrations._set_meta("analysis_rules_fingerprint", "1:old")
+
+    db_module.init_db()
+
+    with engine.connect() as conn:
+        rows = {
+            row.title: row for row in conn.execute(text(
+                "SELECT title, position, deadline, employment_type, updated_at FROM job_postings"
+            ))
+        }
+    blank, entered = rows["빈 칸 공고"], rows["입력한 공고"]
+    assert (blank.position, blank.deadline, blank.employment_type) == ("data_eng", "2026-08-26", "fulltime")
+    assert (entered.position, entered.deadline, entered.employment_type) == ("backend", "2026-09-30", "contract")
+    assert blank.updated_at.startswith(stamp.isoformat(sep=" "))

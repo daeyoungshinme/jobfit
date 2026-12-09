@@ -252,11 +252,17 @@ def analysis_rules_fingerprint() -> str:
     return f"{PARSER_RULES_VERSION}:{digest}"
 
 
+# 규칙 재적용 때 비어 있으면 새 추측으로 채우는 공고 필드 (값이 있으면 사용자 판단으로 존중).
+_GUESS_FILL_FIELDS = ("position", "address", "employment_type", "remote_policy", "deadline", "salary_text")
+
+
 def _reapply_analysis_rules() -> None:
     """저장된 원문으로 공고의 섹션·스킬과 이력서의 extracted_skills 를 다시 계산한다.
 
-    사용자가 입력/수정하는 필드(제목·회사·경력·마감일·total_years 등)는 건드리지
-    않는다 — 규칙이 바뀌어도 사용자 판단을 덮어쓰지 않도록. Core UPDATE 로
+    사용자가 입력/수정하는 필드(제목·회사·경력·마감일·total_years 등)는 값이 있으면
+    건드리지 않는다 — 규칙이 바뀌어도 사용자 판단을 덮어쓰지 않도록. 다만 등록 때
+    추측했어야 할 필드(`_GUESS_FILL_FIELDS`)가 **비어 있으면** 새 규칙의 추측으로
+    채운다(연도 없는 마감일은 공고 등록일 기준). Core UPDATE 로
     `updated_at` 을 그대로 두어, 규칙 갱신이 "사용자가 최근 수정함"으로 보이지 않게
     한다. 행 단위로 격리해 불량 원문 한 건이 기동을 막지 못한다.
     """
@@ -265,15 +271,29 @@ def _reapply_analysis_rules() -> None:
     from sqlalchemy import select, update
 
     from app.models import JobPosting, Resume
-    from app.services.job_parser import apply_parsed_sections, normalize_newlines, parse_job_posting
+    from app.services.dates import to_local_date
+    from app.services.job_parser import (
+        apply_parsed_sections,
+        guess_posting_fields,
+        normalize_newlines,
+        parse_job_posting,
+    )
     from app.services.skill_extractor import extract_skill_names
 
+    columns = [JobPosting.id, JobPosting.raw_text, JobPosting.created_at]
+    columns += [getattr(JobPosting, name) for name in _GUESS_FILL_FIELDS]
     session = db.SessionLocal()
     try:
-        for job_id, raw_text in session.execute(select(JobPosting.id, JobPosting.raw_text)).all():
+        for job_id, raw_text, created_at, *current in session.execute(select(*columns)).all():
             try:
+                raw_text = normalize_newlines(raw_text or "")
                 fields = SimpleNamespace()
-                apply_parsed_sections(fields, parse_job_posting(normalize_newlines(raw_text or "")))
+                apply_parsed_sections(fields, parse_job_posting(raw_text))
+                empty = [name for name, value in zip(_GUESS_FILL_FIELDS, current, strict=True) if not value]
+                if empty and raw_text:
+                    guessed = guess_posting_fields(raw_text, today=to_local_date(created_at))
+                    for name in empty:
+                        setattr(fields, name, getattr(guessed, name))
                 session.execute(
                     update(JobPosting)
                     .where(JobPosting.id == job_id)

@@ -134,3 +134,16 @@ def file_resume_factory(resume_factory):
         return resume_factory(**fields)
 
     return _make
+
+
+@pytest.fixture(autouse=True)
+def _no_real_resume_ocr(monkeypatch):
+    """이력서 PDF 의 스캔 페이지 OCR 은 기본으로 'Tesseract 없음' 처럼 동작시킨다 —
+    로컬에 Tesseract 가 깔렸는지에 따라 결과가 갈리지 않도록. OCR 을 다루는 테스트는
+    `resume_parser.ocr_image` 를 다시 monkeypatch 한다."""
+    from app.services import resume_parser
+
+    def unavailable(_image):
+        raise RuntimeError("Tesseract-OCR이 설치되어 있지 않습니다.")
+
+    monkeypatch.setattr(resume_parser, "ocr_image", unavailable)

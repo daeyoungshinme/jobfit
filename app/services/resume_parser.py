@@ -7,6 +7,7 @@ import pdfplumber
 from docx import Document
 
 from app.constants import RESUME_OCR_DPI, RESUME_OCR_MAX_PAGES
+from app.services.hwp_reader import extract_hwp_text
 from app.services.ocr import ocr_image
 
 logger = logging.getLogger("jobfit.resume_parser")
@@ -24,7 +25,7 @@ class ExtractedText:
 
 
 def extract_upload(filename: str, content: bytes) -> ExtractedText:
-    """Extract plain text from an uploaded résumé file (PDF, DOCX, or TXT).
+    """Extract plain text from an uploaded résumé file (PDF, DOCX, HWP/HWPX, or TXT).
 
     스캔(이미지) PDF 는 텍스트가 없는 페이지만 골라 OCR 한다(`_extract_pdf`).
     """
@@ -33,6 +34,8 @@ def extract_upload(filename: str, content: bytes) -> ExtractedText:
         return _extract_pdf(content)
     if lower.endswith(".docx"):
         return ExtractedText(_extract_docx(content))
+    if lower.endswith((".hwp", ".hwpx")):
+        return ExtractedText(extract_hwp_text(content))
     if lower.endswith(".txt"):
         return ExtractedText(_decode_text(content))
     raise ValueError(f"지원하지 않는 파일 형식입니다: {filename}")

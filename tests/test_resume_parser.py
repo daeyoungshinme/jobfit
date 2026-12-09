@@ -67,7 +67,7 @@ def test_extract_txt_falls_back_to_cp949():
 
 def test_extract_unsupported_extension_raises():
     with pytest.raises(ValueError):
-        extract_text_from_upload("resume.hwp", b"whatever")
+        extract_text_from_upload("resume.pages", b"whatever")
 
 
 def test_extract_corrupt_pdf_raises_value_error():

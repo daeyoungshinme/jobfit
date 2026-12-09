@@ -53,8 +53,8 @@ def test_upload_resume_oversized_file_returns_422(client, db_session):
 def test_upload_resume_unsupported_extension_returns_422(client, db_session):
     response = client.post(
         "/resumes/upload",
-        data={"label": "한글 파일"},
-        files={"file": ("resume.hwp", b"binary", "application/octet-stream")},
+        data={"label": "애플 Pages 파일"},
+        files={"file": ("resume.pages", b"binary", "application/octet-stream")},
     )
     assert response.status_code == 422
     assert "지원하지 않는 파일 형식" in response.text

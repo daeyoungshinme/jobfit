@@ -11,16 +11,16 @@
 {{ error_banner(errors, anchors=dict(RESUME_FIELD_ANCHORS, label=('form-label' if active_tab == 'form-tab' else 'file-label'))) }}
 
 <div class="tabs" role="tablist" aria-label="이력서 등록 방식">
-  <button type="button" role="tab" aria-selected="{{ 'true' if active_tab == 'file-tab' else 'false' }}" aria-controls="file-tab" id="file-tab-btn" class="tab-btn {{ 'active' if active_tab == 'file-tab' }}" data-tab="file-tab">파일 업로드 (PDF/DOCX)</button>
+  <button type="button" role="tab" aria-selected="{{ 'true' if active_tab == 'file-tab' else 'false' }}" aria-controls="file-tab" id="file-tab-btn" class="tab-btn {{ 'active' if active_tab == 'file-tab' }}" data-tab="file-tab">파일 업로드 (PDF/DOCX/HWP)</button>
   <button type="button" role="tab" aria-selected="{{ 'true' if active_tab == 'form-tab' else 'false' }}" aria-controls="form-tab" id="form-tab-btn" class="tab-btn {{ 'active' if active_tab == 'form-tab' }}" data-tab="form-tab">직접 입력</button>
 </div>
 
 <div id="file-tab" class="tab-panel {{ 'active' if active_tab == 'file-tab' }}" role="tabpanel" aria-labelledby="file-tab-btn">
-  <h2 class="nojs-only">파일 업로드 (PDF/DOCX)</h2>
+  <h2 class="nojs-only">파일 업로드 (PDF/DOCX/HWP)</h2>
   <form method="post" action="/resumes/upload" enctype="multipart/form-data" class="card form-card">
     {{ text_field("label", "이력서 이름", values.label, errors.label, required=True, placeholder="예: 2026년 8월 버전", id="file-label") }}
-    <label for="file">파일 (PDF, DOCX, TXT)
-      <input type="file" name="file" id="file" accept=".pdf,.docx,.txt" required class="{{ 'field-error' if errors.file }}" {% if errors.file %}aria-invalid="true" aria-describedby="file-error"{% endif %}>
+    <label for="file">파일 (PDF, DOCX, HWP, HWPX, TXT)
+      <input type="file" name="file" id="file" accept=".pdf,.docx,.hwp,.hwpx,.txt" required class="{{ 'field-error' if errors.file }}" {% if errors.file %}aria-invalid="true" aria-describedby="file-error"{% endif %}>
       {% if errors.file %}<span class="field-error-text" id="file-error">{{ errors.file }}</span>{% endif %}
     </label>
     <p class="hint">파일에서 총 경력·목표 직무를 자동으로 추측합니다. 업로드 후 이력서 수정에서 바로잡을 수 있습니다.</p>
